@@ -1,0 +1,63 @@
+.page {
+  min-height: 75svh;
+  padding: calc(var(--header-height) + var(--space-12)) var(--gutter) var(--space-12);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: var(--space-4);
+}
+
+.title {
+  font-size: clamp(2.1rem, 4.4vw, 3.5rem);
+  color: var(--ink-primary);
+}
+
+.copy {
+  max-width: 28rem;
+  font-size: var(--text-sm);
+  line-height: 1.65;
+  color: var(--ink-secondary);
+}
+
+.actions {
+  margin-top: var(--space-3);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+}
+
+.primary {
+  padding: var(--space-3) var(--space-6);
+  background-color: var(--ink-primary);
+  color: var(--ink-inverse);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  transition: background-color var(--duration-fast) var(--ease-atelier);
+}
+
+.primary:hover {
+  background-color: #292420;
+}
+
+.secondary {
+  padding: var(--space-3) var(--space-6);
+  border: 1px solid var(--ink-primary);
+  color: var(--ink-primary);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  transition:
+    background-color var(--duration-fast) var(--ease-atelier),
+    color var(--duration-fast) var(--ease-atelier);
+}
+
+.secondary:hover {
+  background-color: var(--ink-primary);
+  color: var(--ink-inverse);
+}

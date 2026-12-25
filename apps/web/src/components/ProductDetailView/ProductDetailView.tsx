@@ -3,20 +3,27 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ChevronDown } from 'lucide-react';
-import type { Category, ProductDetail } from '@offhour/shared';
+import type { Category, ProductDetail, ProductListItem } from '@offhour/shared';
 import { formatMoney, getStockStatus, humanizeCategory } from '@/lib/format';
 import {
   getCuratedMedia,
   resolveColorSwatch,
   resolveProductEditorialImage,
 } from '@/lib/imagery';
+import {
+  colorHasStock,
+  getUniqueColors,
+  getVariantsForColor,
+  pickDefaultVariantForColor,
+} from '@/lib/variant-selection';
 import { ProductCard } from '@/components/ProductCard/ProductCard';
+import { WishlistButton } from '@/components/WishlistButton/WishlistButton';
 import styles from './ProductDetailView.module.css';
 
 interface ProductDetailViewProps {
   product: ProductDetail;
   category?: Category;
-  relatedProducts: ProductDetail[];
+  relatedProducts: ProductListItem[];
   categories: Category[];
 }
 
@@ -29,27 +36,46 @@ export function ProductDetailView({
   const curated = useMemo(() => getCuratedMedia(product.slug), [product.slug]);
   const editorial = useMemo(() => resolveProductEditorialImage(product), [product]);
 
-  const firstInStock = product.variants.find((v) => v.stock > 0) ?? product.variants[0];
+  const colors = useMemo(() => getUniqueColors(product.variants), [product.variants]);
+  const initialVariant = useMemo(
+    () => pickDefaultVariantForColor(product.variants, colors[0] ?? null),
+    [product.variants, colors]
+  );
+
+  const [selectedColor, setSelectedColor] = useState<string | null>(
+    initialVariant?.color ?? colors[0] ?? null
+  );
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(
-    firstInStock?.id ?? null
+    initialVariant?.id ?? null
   );
   const [activeImage, setActiveImage] = useState<'editorial' | 'silhouette'>('editorial');
   const [openSection, setOpenSection] = useState<'material' | 'care' | 'origin' | null>('material');
 
+  const variantsForSelectedColor = useMemo(
+    () => getVariantsForColor(product.variants, selectedColor),
+    [product.variants, selectedColor]
+  );
+
   const activeVariant = useMemo(() => {
-    return product.variants.find((v) => v.id === selectedVariantId) ?? product.variants[0] ?? null;
-  }, [product.variants, selectedVariantId]);
+    return (
+      variantsForSelectedColor.find((v) => v.id === selectedVariantId) ??
+      variantsForSelectedColor[0] ??
+      product.variants[0] ??
+      null
+    );
+  }, [variantsForSelectedColor, selectedVariantId, product.variants]);
+
+  const handleSelectColor = (color: string) => {
+    setSelectedColor(color);
+    const best = pickDefaultVariantForColor(product.variants, color);
+    setSelectedVariantId(best?.id ?? null);
+  };
 
   const categoryById = useMemo(() => {
     const map = new Map<string, Category>();
     for (const c of categories) map.set(c.id, c);
     return map;
   }, [categories]);
-
-  const colors = useMemo(
-    () => Array.from(new Set(product.variants.map((v) => v.color))),
-    [product.variants]
-  );
 
   const unitPrice = product.price + (activeVariant?.priceAdj ?? 0);
   const stockInfo = getStockStatus(activeVariant?.stock ?? 0);
@@ -96,7 +122,9 @@ export function ProductDetailView({
                 onClick={() => setActiveImage('editorial')}
                 aria-label="Show editorial photograph"
               >
-                <img src={editorial.src} alt="" className={styles.thumbImg} />
+                <div className={styles.thumbImgFrame}>
+                  <img src={editorial.src} alt="" className={styles.thumbImg} />
+                </div>
                 <span className={styles.thumbCaption}>Editorial</span>
               </button>
 
@@ -131,23 +159,38 @@ export function ProductDetailView({
 
               {colors.length > 0 && (
                 <div className={styles.block}>
-                  <span className={styles.label}>Colorway</span>
-                  <div className={styles.swatchRow}>
-                    {colors.map((color) => (
-                      <span key={color} className={styles.swatchItem}>
-                        <span
-                          className={styles.swatch}
-                          style={{ backgroundColor: resolveColorSwatch(color, product.slug) }}
-                          aria-hidden="true"
-                        />
-                        {color}
-                      </span>
-                    ))}
+                  <span className={styles.label}>
+                    Colorway{selectedColor ? ` · ${selectedColor}` : ''}
+                  </span>
+                  <div className={styles.swatchRow} role="radiogroup" aria-label="Choose color">
+                    {colors.map((color) => {
+                      const selected = color === selectedColor;
+                      const available = colorHasStock(product.variants, color);
+                      return (
+                        <button
+                          key={color}
+                          type="button"
+                          role="radio"
+                          aria-checked={selected}
+                          onClick={() => handleSelectColor(color)}
+                          className={`${styles.swatchBtn} ${selected ? styles.swatchBtnActive : ''} ${
+                            !available ? styles.swatchBtnOut : ''
+                          }`}
+                        >
+                          <span
+                            className={styles.swatch}
+                            style={{ backgroundColor: resolveColorSwatch(color, product.slug) }}
+                            aria-hidden="true"
+                          />
+                          <span>{color}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               )}
 
-              {product.variants.length > 0 && (
+              {variantsForSelectedColor.length > 0 && (
                 <div className={styles.block}>
                   <div className={styles.labelRow}>
                     <span className={styles.label}>Size</span>
@@ -159,7 +202,7 @@ export function ProductDetailView({
                   </div>
 
                   <div className={styles.sizeRow} role="radiogroup" aria-label="Choose size">
-                    {product.variants.map((variant) => {
+                    {variantsForSelectedColor.map((variant) => {
                       const selected = variant.id === activeVariant?.id;
                       const out = variant.stock <= 0;
                       return (
@@ -169,6 +212,7 @@ export function ProductDetailView({
                           role="radio"
                           aria-checked={selected}
                           disabled={out}
+                          aria-label={out ? `${variant.size} (out of stock)` : variant.size}
                           onClick={() => setSelectedVariantId(variant.id)}
                           className={`${styles.sizeBtn} ${selected ? styles.sizeSelected : ''} ${
                             out ? styles.sizeDisabled : ''
@@ -187,14 +231,23 @@ export function ProductDetailView({
                 </div>
               )}
 
+              <div className={styles.wishlistRow}>
+                <WishlistButton
+                  productId={product.id}
+                  productName={product.name}
+                  variant="labeled"
+                  returnTo={`/products/${product.slug}`}
+                />
+              </div>
+
               <div className={styles.archiveNotice}>
                 <span className={styles.archiveNoticeTitle}>
                   Ordering Opens in Phase 3
                 </span>
                 <p className={styles.archiveNoticeCopy}>
-                  This page reads live product records, SKUs, and stock directly from the local
-                  OFFHOUR API. Cart, accounts, and verified INR Razorpay checkout will launch
-                  in a subsequent release.
+                  Live product records, SKUs, stock, accounts, and wishlist are active via the
+                  OFFHOUR API. Cart, orders, and verified INR Razorpay checkout launch in
+                  Phase 3.
                 </p>
                 <Link href="/" className={styles.railReturnLink}>
                   Return to Interactive Garment Rail

@@ -96,14 +96,15 @@
 }
 
 .plateTitle {
-  font-size: clamp(1.35rem, 1.9vw, 1.75rem);
+  font-size: clamp(1.6rem, 2.28vw, 2.1rem);
   color: var(--ink-primary);
   line-height: 1.12;
 }
 
 .platePrice {
-  font-size: var(--text-sm);
-  color: var(--ink-secondary);
+  font-size: 1.0625rem;
+  font-weight: 500;
+  color: var(--ink-primary);
   white-space: nowrap;
 }
 
@@ -228,6 +229,7 @@
   height: 6px;
   background: linear-gradient(180deg, #5d5145 0%, #2b241c 58%, #16120e 100%);
   transform: rotate(-3.5deg);
+  transform-origin: 50% 50%;
   box-shadow: 0 18px 28px rgba(20, 18, 16, 0.14);
 }
 
@@ -240,8 +242,9 @@
 
 .cssGarment {
   position: absolute;
-  top: 19%;
-  left: 52%;
+  /* Seat brass hook apex (6% from cutout top) directly on the 23% rail bar */
+  top: 19.6%;
+  left: 50%;
   width: clamp(230px, 28vw, 390px);
   height: 62%;
   background: transparent;

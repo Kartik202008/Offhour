@@ -1,9 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { Menu, X } from 'lucide-react';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import { useAuth } from '@/components/AuthProvider/AuthProvider';
+import { useWishlist } from '@/components/WishlistProvider/WishlistProvider';
 import styles from './Header.module.css';
 
 const NAV_LINKS = [
@@ -14,8 +16,16 @@ const NAV_LINKS = [
 
 export function Header() {
   const pathname = usePathname();
+  const router = useRouter();
+  const { user, isAuthenticated, isLoading, signOut } = useAuth();
+  const { items: wishlistItems } = useWishlist();
+
   const [menuOpen, setMenuOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const accountWrapRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24);
@@ -26,19 +36,72 @@ export function Header() {
 
   useEffect(() => {
     setMenuOpen(false);
+    setAccountOpen(false);
   }, [pathname]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setMenuOpen(false);
+        menuButtonRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [menuOpen]);
+
+  useEffect(() => {
+    if (!accountOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setAccountOpen(false);
+    };
+    const onClickOutside = (e: MouseEvent) => {
+      if (accountWrapRef.current && !accountWrapRef.current.contains(e.target as Node)) {
+        setAccountOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('mousedown', onClickOutside);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('mousedown', onClickOutside);
+    };
+  }, [accountOpen]);
+
+  const handleSignOut = async () => {
+    setSigningOut(true);
+    try {
+      await signOut();
+      setAccountOpen(false);
+      setMenuOpen(false);
+      router.push('/');
+      router.refresh();
+    } finally {
+      setSigningOut(false);
+    }
+  };
 
   const isHomeTop = pathname === '/' && !scrolled;
 
   return (
-    <header className={`${styles.header} ${menuOpen ? styles.openSolid : isHomeTop ? styles.transparent : styles.solid}`}>
+    <header
+      className={`${styles.header} ${
+        menuOpen ? styles.openSolid : isHomeTop ? styles.transparent : styles.solid
+      }`}
+    >
       <div className={styles.inner}>
         <nav className={styles.navLeft} aria-label="Primary navigation">
           {NAV_LINKS.map((item) => {
             const active =
-              item.href === '/'
-                ? pathname === '/'
-                : pathname.startsWith(item.href);
+              item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
             return (
               <Link
                 key={item.href}
@@ -57,17 +120,93 @@ export function Header() {
         </Link>
 
         <div className={styles.metaRight}>
-          <span className={styles.editionNote}>Edition 01 · INR</span>
-          <Link href="/collection" className={styles.indexLink}>
-            Archive Index
+          <Link
+            href="/wishlist"
+            className={`${styles.navLink} ${pathname === '/wishlist' ? styles.active : ''}`}
+            aria-current={pathname === '/wishlist' ? 'page' : undefined}
+          >
+            Wishlist{isAuthenticated && wishlistItems.length > 0 ? ` (${wishlistItems.length})` : ''}
           </Link>
+
+          {isLoading ? (
+            <span className={styles.authPlaceholder} aria-hidden="true">
+              Sign In
+            </span>
+          ) : isAuthenticated && user ? (
+            <div ref={accountWrapRef} className={styles.accountGroup}>
+              <button
+                type="button"
+                className={styles.indexLink}
+                aria-expanded={accountOpen}
+                aria-controls="header-account-panel"
+                onClick={() => setAccountOpen((prev) => !prev)}
+              >
+                Account
+              </button>
+
+              <button
+                type="button"
+                className={styles.navLink}
+                onClick={handleSignOut}
+                disabled={signingOut}
+              >
+                {signingOut ? 'Signing Out…' : 'Sign Out'}
+              </button>
+
+              {accountOpen && (
+                <div
+                  id="header-account-panel"
+                  className={styles.accountPopover}
+                  role="region"
+                  aria-label="Account summary"
+                >
+                  <span className="eyebrow">
+                    {user.role === 'ADMIN' ? 'Administrator' : 'Member'}
+                  </span>
+                  <p className={styles.accountName}>{user.name ?? 'OFFHOUR Member'}</p>
+                  <p className={styles.accountEmail}>{user.email}</p>
+                  <Link href="/account" className={styles.accountLinkRow}>
+                    Profile &amp; Account
+                  </Link>
+                  <Link href="/account/addresses" className={styles.accountLinkRow}>
+                    Saved Addresses
+                  </Link>
+                  <Link href="/wishlist" className={styles.accountLinkRow}>
+                    Saved Wishlist ({wishlistItems.length})
+                  </Link>
+                  {user.role === 'ADMIN' && (
+                    <Link href="/admin" className={styles.accountLinkRow}>
+                      Admin Overview
+                    </Link>
+                  )}
+                  <button
+                    type="button"
+                    className={styles.popoverSignOut}
+                    onClick={handleSignOut}
+                    disabled={signingOut}
+                  >
+                    {signingOut ? 'Signing Out…' : 'Sign Out'}
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <Link
+              href="/login"
+              className={`${styles.indexLink} ${pathname === '/login' ? styles.activeAuth : ''}`}
+            >
+              Sign In
+            </Link>
+          )}
         </div>
 
         <button
+          ref={menuButtonRef}
           type="button"
           className={styles.menuButton}
           onClick={() => setMenuOpen((prev) => !prev)}
           aria-expanded={menuOpen}
+          aria-controls="mobile-navigation-drawer"
           aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
         >
           {menuOpen ? <X size={18} strokeWidth={1.3} /> : <Menu size={18} strokeWidth={1.3} />}
@@ -75,12 +214,56 @@ export function Header() {
       </div>
 
       {menuOpen && (
-        <nav className={styles.mobileDrawer} aria-label="Mobile navigation">
+        <nav
+          id="mobile-navigation-drawer"
+          className={styles.mobileDrawer}
+          aria-label="Mobile navigation"
+        >
           {NAV_LINKS.map((item) => (
             <Link key={item.href} href={item.href} className={styles.mobileLink}>
               {item.label}
             </Link>
           ))}
+          <Link href="/wishlist" className={styles.mobileLink}>
+            Wishlist{isAuthenticated && wishlistItems.length > 0 ? ` (${wishlistItems.length})` : ''}
+          </Link>
+
+          <div className={styles.mobileAuthBlock}>
+            {isAuthenticated && user ? (
+              <>
+                <span className="eyebrow">
+                  Account · {user.role === 'ADMIN' ? 'Administrator' : 'Member'}
+                </span>
+                <p className={styles.mobileUserEmail}>{user.email}</p>
+                <div className={styles.mobileAccountLinks}>
+                  <Link href="/account" className={styles.accountLinkRow}>
+                    Profile
+                  </Link>
+                  <Link href="/account/addresses" className={styles.accountLinkRow}>
+                    Saved Addresses
+                  </Link>
+                  {user.role === 'ADMIN' && (
+                    <Link href="/admin" className={styles.accountLinkRow}>
+                      Admin Overview
+                    </Link>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className={styles.mobileSignOut}
+                  onClick={handleSignOut}
+                  disabled={signingOut}
+                >
+                  {signingOut ? 'Signing Out…' : 'Sign Out'}
+                </button>
+              </>
+            ) : (
+              <Link href="/login" className={styles.mobileLink}>
+                Sign In
+              </Link>
+            )}
+          </div>
+
           <div className={styles.mobileMeta}>Edition 01 · Local Atelier Archive · INR</div>
         </nav>
       )}

@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { getHydratedCatalog, getProductBySlug } from '@/lib/api';
+import { getCategories, getProductBySlug, getRelatedProducts } from '@/lib/api';
 import { ProductDetailView } from '@/components/ProductDetailView/ProductDetailView';
 
 export const dynamic = 'force-dynamic';
@@ -22,27 +22,26 @@ export async function generateMetadata({ params }: ProductPageProps) {
 
 export default async function ProductPage({ params }: ProductPageProps) {
   const { slug } = await params;
-  const [product, catalog] = await Promise.all([
+  const [product, categoriesRes, relatedRes] = await Promise.all([
     getProductBySlug(slug),
-    getHydratedCatalog(),
+    getCategories().catch(() => ({ items: [] })),
+    getRelatedProducts(slug, 3).catch(() => ({ items: [] })),
   ]);
 
   if (!product) {
     notFound();
   }
 
-  const category = catalog.categories.find((c) => c.id === product.categoryId);
-  const relatedProducts = catalog.products
-    .filter((p) => p.slug !== product.slug)
-    .slice(0, 3);
+  const category =
+    product.category ?? categoriesRes.items.find((c) => c.id === product.categoryId);
 
   return (
     <main>
       <ProductDetailView
         product={product}
         category={category}
-        relatedProducts={relatedProducts}
-        categories={catalog.categories}
+        relatedProducts={relatedRes.items}
+        categories={categoriesRes.items}
       />
     </main>
   );

@@ -1,0 +1,230 @@
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.summaryBar {
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-8) var(--space-6);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.mediaWrap {
+  position: relative;
+  display: block;
+  aspect-ratio: 3 / 4;
+  background-color: var(--bg-studio);
+  border: 1px solid var(--border-hairline);
+  overflow: hidden;
+}
+
+.mediaImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform var(--duration-slow) var(--ease-atelier);
+}
+
+.mediaWrap:hover .mediaImg {
+  transform: scale(1.03);
+}
+
+.editionTag {
+  position: absolute;
+  top: var(--space-3);
+  left: var(--space-3);
+  padding: 4px 9px;
+  font-size: 0.625rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink-primary);
+  background-color: rgba(252, 250, 247, 0.86);
+  border: 1px solid rgba(20, 18, 16, 0.08);
+}
+
+.cardBody {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.metaRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.stockIn {
+  font-size: var(--text-2xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--status-in);
+}
+
+.stockOut {
+  font-size: var(--text-2xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--status-out);
+}
+
+.price {
+  font-size: var(--text-sm);
+  color: var(--ink-secondary);
+}
+
+.titleLink {
+  color: var(--ink-primary);
+}
+
+.title {
+  font-family: var(--font-display);
+  font-size: 1.55rem;
+  font-weight: 400;
+  line-height: 1.15;
+}
+
+.actionsRow {
+  margin-top: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-hairline);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.viewLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--ink-primary);
+}
+
+.viewLink:hover {
+  color: var(--accent-brass);
+}
+
+.removeBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--text-2xs);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  transition: color var(--duration-fast) var(--ease-atelier);
+}
+
+.removeBtn:hover:not(:disabled) {
+  color: var(--status-out);
+}
+
+.removeBtn:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+/* States */
+.stateBox {
+  padding: var(--space-12) var(--space-6);
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: var(--space-4);
+}
+
+.stateTitle {
+  font-size: clamp(2rem, 3.6vw, 2.75rem);
+  color: var(--ink-primary);
+}
+
+.stateBody {
+  max-width: 28rem;
+  font-size: var(--text-sm);
+  line-height: 1.65;
+  color: var(--ink-secondary);
+}
+
+.emptyActions {
+  margin-top: var(--space-2);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+}
+
+.primaryBtn {
+  padding: var(--space-3) var(--space-6);
+  background-color: var(--ink-primary);
+  color: var(--ink-inverse);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.secondaryBtn {
+  padding: var(--space-3) var(--space-6);
+  border: 1px solid var(--ink-primary);
+  color: var(--ink-primary);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.skeletonCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.skeletonMedia {
+  aspect-ratio: 3 / 4;
+  background-color: var(--bg-studio);
+}
+
+.skeletonLine {
+  height: 1rem;
+  width: 70%;
+  background-color: var(--bg-stone);
+}
+
+.skeletonLineShort {
+  height: 0.75rem;
+  width: 40%;
+  background-color: var(--bg-studio);
+}
+
+@media (max-width: 1024px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}

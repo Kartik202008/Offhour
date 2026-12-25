@@ -1,12 +1,20 @@
 .card {
   display: flex;
   flex-direction: column;
+  gap: var(--space-4);
 }
 
-.link {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
+.mediaLink {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.wishlistSlot {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-3);
+  z-index: 3;
 }
 
 .media {
@@ -58,15 +66,15 @@
   transition: transform var(--duration-slow) var(--ease-atelier);
 }
 
-.link:hover .primaryImg {
+.media:hover .primaryImg {
   transform: scale(1.03);
 }
 
-.link:hover .cutoutOverlay {
+.media:hover .cutoutOverlay {
   opacity: 1;
 }
 
-.link:hover .cutoutImg {
+.media:hover .cutoutImg {
   transform: translateY(-2px);
 }
 
@@ -75,12 +83,12 @@
   top: var(--space-3);
   left: var(--space-3);
   z-index: 2;
-  padding: 4px 9px;
-  font-size: 0.625rem;
-  letter-spacing: 0.16em;
+  padding: 4px 10px;
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--ink-primary);
-  background-color: rgba(252, 250, 247, 0.84);
+  background-color: rgba(252, 250, 247, 0.88);
   border: 1px solid rgba(20, 18, 16, 0.08);
 }
 
@@ -107,25 +115,29 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: var(--space-4);
+  gap: var(--space-3);
 }
 
 .title {
   font-family: var(--font-display);
-  font-size: 1.5rem;
+  font-size: clamp(1.55rem, 1.9vw, 1.8rem);
   font-weight: 400;
-  line-height: 1.15;
+  line-height: 1.16;
   color: var(--ink-primary);
+  min-width: 0;
 }
 
 .price {
-  font-size: var(--text-sm);
-  color: var(--ink-secondary);
+  font-size: 1.0625rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--ink-primary);
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .material {
-  font-size: var(--text-xs);
-  line-height: 1.5;
-  color: var(--ink-muted);
+  font-size: 0.8625rem;
+  line-height: 1.58;
+  color: var(--ink-secondary);
 }

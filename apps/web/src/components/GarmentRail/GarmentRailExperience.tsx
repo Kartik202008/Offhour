@@ -59,9 +59,11 @@ function LayeredRailFallback({
           const isActive = idx === activeIndex;
           const isHovered = idx === hoveredIndex;
           const tx = rel * 165;
+          // Follow the -3.5deg diagonal CSS rail slope so every hook seats on the bar
+          const railSlopeY = -Math.tan((3.5 * Math.PI) / 180) * tx;
           const tz = -Math.abs(rel) * 100 + (isHovered ? 65 : isActive ? 30 : 0);
-          const scale = isHovered ? 1.05 : isActive ? 1.02 : Math.max(0.76, 1 - Math.abs(rel) * 0.08);
-          const opacity = Math.abs(rel) > 3 ? 0 : Math.max(0.5, 1 - Math.abs(rel) * 0.14);
+          const scale = isHovered ? 1.04 : isActive ? 1.02 : Math.max(0.82, 1 - Math.abs(rel) * 0.06);
+          const opacity = Math.abs(rel) > 3 ? 0 : Math.max(0.55, 1 - Math.abs(rel) * 0.14);
 
           return (
             <button
@@ -69,7 +71,8 @@ function LayeredRailFallback({
               type="button"
               className={`${styles.cssGarment} ${isActive ? styles.cssGarmentActive : ''}`}
               style={{
-                transform: `translate(-50%, 0) translate3d(${tx}px, ${isHovered ? -10 : 0}px, ${tz}px) scale(${scale})`,
+                transformOrigin: '50% 6%',
+                transform: `translate(-50%, 0) translate3d(${tx}px, ${railSlopeY + (isHovered ? -8 : 0)}px, ${tz}px) scale(${scale})`,
                 zIndex: isHovered ? 30 : 20 - Math.abs(rel),
                 opacity,
               }}
@@ -269,10 +272,22 @@ export function GarmentRailExperience({ products, categories }: GarmentRailExper
           </h1>
         </div>
 
+        {/* Screen-reader live announcement when active piece changes */}
+        {activeProduct && (
+          <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+            {`Showing piece ${formatEditionIndex(activeIndex)} of ${formatEditionIndex(products.length - 1)}: ${activeProduct.name}, ${formatMoney(activeProduct.price, activeProduct.currency)}`}
+          </div>
+        )}
+
         {/* Bottom Architectural HUD */}
         <div className={styles.hudBottom}>
           {activeProduct && activeCurated && (
-            <div className={styles.activePlate}>
+            <div
+              id="rail-active-panel"
+              role="tabpanel"
+              aria-labelledby={`rail-tab-${activeIndex}`}
+              className={styles.activePlate}
+            >
               <div className={styles.plateMeta}>
                 <span className="eyebrow tabular-nums">
                   {activeCurated.editionCode} ·{' '}
@@ -327,9 +342,11 @@ export function GarmentRailExperience({ products, categories }: GarmentRailExper
                   return (
                     <button
                       key={p.id}
+                      id={`rail-tab-${idx}`}
                       type="button"
                       role="tab"
                       aria-selected={selected}
+                      aria-controls="rail-active-panel"
                       aria-label={`${formatEditionIndex(idx)}: ${p.name}`}
                       className={`${styles.indexBtn} tabular-nums ${
                         selected ? styles.indexBtnActive : ''

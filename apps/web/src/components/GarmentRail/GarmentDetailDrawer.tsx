@@ -14,6 +14,13 @@ import {
   resolveColorSwatch,
   resolveProductEditorialImage,
 } from '@/lib/imagery';
+import {
+  colorHasStock,
+  getUniqueColors,
+  getVariantsForColor,
+  pickDefaultVariantForColor,
+} from '@/lib/variant-selection';
+import { WishlistButton } from '@/components/WishlistButton/WishlistButton';
 import styles from './GarmentDetailDrawer.module.css';
 
 interface GarmentDetailDrawerProps {
@@ -31,23 +38,63 @@ export function GarmentDetailDrawer({
   totalCount,
   onClose,
 }: GarmentDetailDrawerProps) {
+  const drawerRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
   const [viewMode, setViewMode] = useState<'editorial' | 'silhouette'>('editorial');
+  const [selectedColor, setSelectedColor] = useState<string | null>(null);
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (product) {
-      setViewMode('editorial');
-      const firstInStock = product.variants.find((v) => v.stock > 0) ?? product.variants[0];
-      setSelectedVariantId(firstInStock?.id ?? null);
-      closeButtonRef.current?.focus();
-    }
+    if (!product) return;
+
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    setViewMode('editorial');
+    const availableColors = getUniqueColors(product.variants);
+    const initial = pickDefaultVariantForColor(
+      product.variants,
+      availableColors[0] ?? null
+    );
+    setSelectedColor(initial?.color ?? availableColors[0] ?? null);
+    setSelectedVariantId(initial?.id ?? null);
+    closeButtonRef.current?.focus();
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      previousFocusRef.current?.focus();
+    };
   }, [product]);
 
   useEffect(() => {
     if (!product) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+
+      if (e.key === 'Tab' && drawerRef.current) {
+        const focusable = drawerRef.current.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        );
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        const active = document.activeElement;
+
+        if (e.shiftKey && (active === first || !drawerRef.current.contains(active))) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && active === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -58,15 +105,25 @@ export function GarmentDetailDrawer({
     [product, editionIndex]
   );
 
+  const colors = useMemo(
+    () => (product ? getUniqueColors(product.variants) : []),
+    [product]
+  );
+
+  const variantsForColor = useMemo(
+    () => (product ? getVariantsForColor(product.variants, selectedColor) : []),
+    [product, selectedColor]
+  );
+
   const activeVariant = useMemo(() => {
     if (!product) return null;
-    return product.variants.find((v) => v.id === selectedVariantId) ?? product.variants[0] ?? null;
-  }, [product, selectedVariantId]);
-
-  const colors = useMemo(() => {
-    if (!product) return [];
-    return Array.from(new Set(product.variants.map((v) => v.color)));
-  }, [product]);
+    return (
+      variantsForColor.find((v) => v.id === selectedVariantId) ??
+      variantsForColor[0] ??
+      product.variants[0] ??
+      null
+    );
+  }, [product, variantsForColor, selectedVariantId]);
 
   if (!product || !curated) return null;
 
@@ -86,7 +143,7 @@ export function GarmentDetailDrawer({
     >
       <div className={styles.backdrop} onClick={onClose} aria-hidden="true" />
 
-      <aside className={styles.drawer}>
+      <aside ref={drawerRef} className={styles.drawer}>
         <div className={styles.topBar}>
           <span className="eyebrow tabular-nums">
             {curated.editionCode} · {String(editionIndex + 1).padStart(2, '0')} /{' '}
@@ -160,23 +217,42 @@ export function GarmentDetailDrawer({
 
             {colors.length > 0 && (
               <div className={styles.metaGroup}>
-                <span className={styles.groupLabel}>Finish</span>
-                <div className={styles.swatchRow}>
-                  {colors.map((color) => (
-                    <span key={color} className={styles.swatchItem}>
-                      <span
-                        className={styles.swatchDot}
-                        style={{ backgroundColor: resolveColorSwatch(color, product.slug) }}
-                        aria-hidden="true"
-                      />
-                      {color}
-                    </span>
-                  ))}
+                <span className={styles.groupLabel}>
+                  Finish{selectedColor ? ` · ${selectedColor}` : ''}
+                </span>
+                <div className={styles.swatchRow} role="radiogroup" aria-label="Select color">
+                  {colors.map((color) => {
+                    const selected = color === selectedColor;
+                    const available = colorHasStock(product.variants, color);
+                    return (
+                      <button
+                        key={color}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        onClick={() => {
+                          setSelectedColor(color);
+                          const best = pickDefaultVariantForColor(product.variants, color);
+                          setSelectedVariantId(best?.id ?? null);
+                        }}
+                        className={`${styles.swatchBtn} ${selected ? styles.swatchBtnActive : ''} ${
+                          !available ? styles.swatchBtnOut : ''
+                        }`}
+                      >
+                        <span
+                          className={styles.swatchDot}
+                          style={{ backgroundColor: resolveColorSwatch(color, product.slug) }}
+                          aria-hidden="true"
+                        />
+                        {color}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
 
-            {product.variants.length > 0 && (
+            {variantsForColor.length > 0 && (
               <div className={styles.metaGroup}>
                 <div className={styles.groupLabelRow}>
                   <span className={styles.groupLabel}>Size &amp; Availability</span>
@@ -188,7 +264,7 @@ export function GarmentDetailDrawer({
                 </div>
 
                 <div className={styles.sizeGrid} role="radiogroup" aria-label="Select size">
-                  {product.variants.map((variant) => {
+                  {variantsForColor.map((variant) => {
                     const selected = variant.id === activeVariant?.id;
                     const soldOut = variant.stock <= 0;
                     return (
@@ -198,6 +274,7 @@ export function GarmentDetailDrawer({
                         role="radio"
                         aria-checked={selected}
                         disabled={soldOut}
+                        aria-label={soldOut ? `${variant.size} (out of stock)` : variant.size}
                         onClick={() => setSelectedVariantId(variant.id)}
                         className={`${styles.sizeBtn} ${selected ? styles.sizeSelected : ''} ${
                           soldOut ? styles.sizeDisabled : ''
@@ -216,6 +293,13 @@ export function GarmentDetailDrawer({
               </div>
             )}
 
+            <WishlistButton
+              productId={product.id}
+              productName={product.name}
+              variant="labeled"
+              returnTo={`/products/${product.slug}`}
+            />
+
             <dl className={styles.specList}>
               <div className={styles.specRow}>
                 <dt>Material</dt>
@@ -232,10 +316,10 @@ export function GarmentDetailDrawer({
             </dl>
 
             <div className={styles.previewNotice}>
-              <p className={styles.previewTitle}>Phase 1 Archive Preview</p>
+              <p className={styles.previewTitle}>Ordering Opens in Phase 3</p>
               <p className={styles.previewCopy}>
-                Live catalog data &amp; stock are read directly from the API. Bag, ordering,
-                and INR Razorpay checkout launch in Phase 3.
+                Live catalog, stock, accounts, and wishlist are active via the API. Bag,
+                ordering, and INR Razorpay checkout launch in Phase 3.
               </p>
             </div>
           </div>

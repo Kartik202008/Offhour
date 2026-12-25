@@ -105,6 +105,7 @@ export default async function HomePage() {
               <img
                 src={ATELIER_SPACE_IMAGE}
                 alt="OFFHOUR limewash plaster atelier with ceiling-suspended brass garment rail"
+                loading="lazy"
                 className={styles.atelierImg}
               />
             </div>

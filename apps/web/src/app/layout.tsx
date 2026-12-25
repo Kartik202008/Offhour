@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import { Cormorant_Garamond, Inter } from 'next/font/google';
+import { AuthProvider } from '@/components/AuthProvider/AuthProvider';
+import { WishlistProvider } from '@/components/WishlistProvider/WishlistProvider';
 import { Header } from '@/components/Header/Header';
 import { Footer } from '@/components/Footer/Footer';
 import './globals.css';
@@ -29,12 +31,16 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={`${cormorant.variable} ${inter.variable}`}>
       <body>
-        <a href="#main-content" className="sr-only">
-          Skip to main content
-        </a>
-        <Header />
-        <div id="main-content">{children}</div>
-        <Footer />
+        <AuthProvider>
+          <WishlistProvider>
+            <a href="#main-content" className="sr-only">
+              Skip to main content
+            </a>
+            <Header />
+            <div id="main-content">{children}</div>
+            <Footer />
+          </WishlistProvider>
+        </AuthProvider>
       </body>
     </html>
   );
