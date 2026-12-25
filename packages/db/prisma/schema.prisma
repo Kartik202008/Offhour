@@ -1,0 +1,72 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CUSTOMER
+  ADMIN
+}
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  passwordHash String
+  name         String?
+  role         Role     @default(CUSTOMER)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Category {
+  id        String     @id @default(uuid())
+  slug      String     @unique
+  name      String
+  products  Product[]
+}
+
+model Product {
+  id          String          @id @default(uuid())
+  slug        String          @unique
+  name        String
+  description String?
+  price       Int             @default(0)
+  currency    String          @default("INR")
+  categoryId  String
+  category    Category        @relation(fields: [categoryId], references: [id])
+  variants    ProductVariant[]
+  images      ProductImage[]
+  isActive    Boolean         @default(true)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+}
+
+model ProductVariant {
+  id          String    @id @default(uuid())
+  sku         String    @unique
+  size        String
+  color       String
+  stock       Int       @default(0)
+  priceAdj    Int       @default(0)
+  productId   String
+  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  images      ProductImage[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model ProductImage {
+  id        String     @id @default(uuid())
+  url       String
+  alt       String?
+  position  Int        @default(0)
+  productId String?
+  variantId String?
+  product   Product?   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  variant   ProductVariant? @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  createdAt DateTime   @default(now())
+}
