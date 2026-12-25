@@ -7,6 +7,10 @@ import { db } from './lib/db.js';
 import { healthRoutes } from './routes/health.js';
 import { productRoutes } from './routes/products.js';
 import { categoryRoutes } from './routes/categories.js';
+import { authBridgeRoutes, meRoutes } from './routes/auth.js';
+import { adminRoutes } from './routes/admin.js';
+import { addressRoutes } from './routes/addresses.js';
+import { wishlistRoutes } from './routes/wishlist.js';
 
 export function buildApp(): FastifyInstance {
   validateEnv();
@@ -18,8 +22,10 @@ export function buildApp(): FastifyInstance {
     genReqId: () => crypto.randomUUID(),
   });
 
+  const allowedOrigins = Array.from(new Set([env.WEB_URL, env.API_URL]));
+
   void app.register(fastifyCors, {
-    origin: env.API_URL,
+    origin: allowedOrigins,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['content-type', 'authorization', 'x-request-id'],
     credentials: true,
@@ -39,6 +45,11 @@ export function buildApp(): FastifyInstance {
   });
 
   void app.register(healthRoutes, { prefix: '/health' });
+  void app.register(authBridgeRoutes, { prefix: '/api/auth' });
+  void app.register(meRoutes, { prefix: '/api/v1/me' });
+  void app.register(adminRoutes, { prefix: '/api/v1/admin' });
+  void app.register(addressRoutes, { prefix: '/api/v1/addresses' });
+  void app.register(wishlistRoutes, { prefix: '/api/v1/wishlist' });
   void app.register(productRoutes, { prefix: '/api/v1/products' });
   void app.register(categoryRoutes, { prefix: '/api/v1/categories' });
 
@@ -46,8 +57,10 @@ export function buildApp(): FastifyInstance {
   app.setErrorHandler((error: Error & { statusCode?: number; validation?: unknown }, request, reply) => {
     const requestId = request.id;
     const statusCode = error.statusCode ?? 500;
+    const isServerError = statusCode >= 500;
+    const isProduction = env.NODE_ENV === 'production';
 
-    if (statusCode >= 500) {
+    if (isServerError) {
       app.log.error(
         { err: { message: error.message, stack: error.stack }, requestId, path: request.url },
         'Unhandled server error'
@@ -61,10 +74,10 @@ export function buildApp(): FastifyInstance {
         code: isValidation ? 'VALIDATION_ERROR' : 'INTERNAL',
         message: isValidation
           ? 'Request validation failed'
+          : isServerError && isProduction
+          ? 'Internal server error'
           : error.message ?? 'Internal server error',
-        details: isValidation
-          ? { validation: error.validation }
-          : undefined,
+        details: isValidation ? { validation: error.validation } : undefined,
       },
       requestId,
     });

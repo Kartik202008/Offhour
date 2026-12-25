@@ -1,6 +1,10 @@
 import { PrismaClient } from '@prisma/client';
 
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ?? 'postgresql://apple@localhost:5432/offhour_test';
+process.env.BETTER_AUTH_SECRET =
+  process.env.BETTER_AUTH_SECRET ?? 'test-only-better-auth-secret-32-chars-minimum!';
+process.env.BETTER_AUTH_URL = process.env.BETTER_AUTH_URL ?? 'http://localhost:4000';
+process.env.WEB_URL = process.env.WEB_URL ?? 'http://localhost:3000';
 
 export const prisma = new PrismaClient();
 
@@ -40,6 +44,12 @@ export async function seedTestDb() {
 }
 
 export async function cleanupTestDb() {
+  await prisma.wishlistItem.deleteMany();
+  await prisma.address.deleteMany();
+  await prisma.session.deleteMany();
+  await prisma.account.deleteMany();
+  await prisma.verification.deleteMany();
+  await prisma.user.deleteMany();
   await prisma.productImage.deleteMany();
   await prisma.productVariant.deleteMany();
   await prisma.product.deleteMany();
