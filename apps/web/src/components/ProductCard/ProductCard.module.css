@@ -1,0 +1,131 @@
+.card {
+  display: flex;
+  flex-direction: column;
+}
+
+.link {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.media {
+  position: relative;
+  width: 100%;
+  background-color: var(--bg-studio);
+  border: 1px solid var(--border-hairline);
+  overflow: hidden;
+}
+
+.aspect_portrait {
+  aspect-ratio: 3 / 4;
+}
+
+.aspect_tall {
+  aspect-ratio: 4 / 5;
+}
+
+.aspect_square {
+  aspect-ratio: 1 / 1;
+}
+
+.primaryImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition:
+    transform var(--duration-slow) var(--ease-atelier),
+    opacity var(--duration-base) var(--ease-atelier);
+}
+
+.cutoutOverlay {
+  position: absolute;
+  inset: 0;
+  background-color: var(--bg-studio);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity var(--duration-base) var(--ease-atelier);
+}
+
+.cutoutImg {
+  width: 78%;
+  height: 84%;
+  object-fit: contain;
+  transform: translateY(8px);
+  filter: drop-shadow(0 20px 22px rgba(20, 18, 16, 0.14));
+  transition: transform var(--duration-slow) var(--ease-atelier);
+}
+
+.link:hover .primaryImg {
+  transform: scale(1.03);
+}
+
+.link:hover .cutoutOverlay {
+  opacity: 1;
+}
+
+.link:hover .cutoutImg {
+  transform: translateY(-2px);
+}
+
+.editionTag {
+  position: absolute;
+  top: var(--space-3);
+  left: var(--space-3);
+  z-index: 2;
+  padding: 4px 9px;
+  font-size: 0.625rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink-primary);
+  background-color: rgba(252, 250, 247, 0.84);
+  border: 1px solid rgba(20, 18, 16, 0.08);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.metaLine {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.stockNote {
+  font-size: var(--text-2xs);
+  letter-spacing: 0.06em;
+  color: var(--ink-muted);
+}
+
+.titleRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.title {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 400;
+  line-height: 1.15;
+  color: var(--ink-primary);
+}
+
+.price {
+  font-size: var(--text-sm);
+  color: var(--ink-secondary);
+  white-space: nowrap;
+}
+
+.material {
+  font-size: var(--text-xs);
+  line-height: 1.5;
+  color: var(--ink-muted);
+}

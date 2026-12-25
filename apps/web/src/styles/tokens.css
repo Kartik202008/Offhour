@@ -1,0 +1,72 @@
+:root {
+  /* Palette — Warm Architectural Atelier */
+  --bg-studio: #efeae1;
+  --bg-studio-deep: #e4ddd1;
+  --bg-canvas: #f7f4ee;
+  --bg-surface: #fcfaf7;
+  --bg-stone: #ebe5da;
+  --bg-ink: #141210;
+
+  --ink-primary: #141210;
+  --ink-secondary: #4e4740;
+  --ink-muted: #766d63;
+  --ink-inverse: #f7f4ee;
+
+  --border-hairline: rgba(20, 18, 16, 0.11);
+  --border-strong: rgba(20, 18, 16, 0.28);
+  --border-inverse: rgba(247, 244, 238, 0.16);
+
+  --accent-brass: #8a7254;
+  --accent-brass-light: #b69d7e;
+  --accent-navy: #1d2738;
+
+  --status-in: #2f5c41;
+  --status-low: #8f5d24;
+  --status-out: #7c3232;
+
+  /* Typography */
+  --font-display: var(--font-cormorant), 'Cormorant Garamond', Georgia, serif;
+  --font-sans: var(--font-inter), 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+
+  /* Type Scale */
+  --text-2xs: 0.6875rem;   /* 11px */
+  --text-xs: 0.75rem;      /* 12px */
+  --text-sm: 0.875rem;     /* 14px */
+  --text-base: 0.9375rem;  /* 15px */
+  --text-lg: 1.125rem;     /* 18px */
+  --text-xl: 1.5rem;       /* 24px */
+  --text-2xl: 2.25rem;     /* 36px */
+  --text-3xl: 3.25rem;     /* 52px */
+  --text-4xl: 4.5rem;      /* 72px */
+
+  /* Spacing Scale */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-8: 3rem;
+  --space-10: 4rem;
+  --space-12: 6rem;
+  --space-16: 8rem;
+
+  /* Layout */
+  --header-height: 4.5rem;
+  --container-max: 90rem;
+  --gutter: clamp(1.25rem, 3.5vw, 3.5rem);
+
+  /* Motion */
+  --ease-atelier: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-silk: cubic-bezier(0.4, 0, 0.2, 1);
+  --duration-fast: 180ms;
+  --duration-base: 360ms;
+  --duration-slow: 680ms;
+
+  /* Z-index layers */
+  --z-base: 0;
+  --z-controls: 20;
+  --z-header: 40;
+  --z-backdrop: 60;
+  --z-drawer: 80;
+}

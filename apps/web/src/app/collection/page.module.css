@@ -1,0 +1,30 @@
+.page {
+  padding-top: calc(var(--header-height) + var(--space-10));
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-bottom: var(--space-8);
+  margin-bottom: var(--space-6);
+  max-width: 44rem;
+}
+
+.title {
+  font-size: clamp(2.8rem, 5.2vw, 4.5rem);
+  color: var(--ink-primary);
+}
+
+.subtitle {
+  font-size: var(--text-base);
+  line-height: 1.68;
+  color: var(--ink-secondary);
+}
+
+.loadingState {
+  padding: var(--space-12) 0;
+  font-size: var(--text-sm);
+  color: var(--ink-muted);
+  letter-spacing: 0.08em;
+}
