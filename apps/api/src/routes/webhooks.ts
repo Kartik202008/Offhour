@@ -423,7 +423,7 @@ export const webhookRoutes: FastifyPluginAsync<WebhookRoutesOptions> = async (
         });
 
         // Resolve any open timeout reconciliation for this payment
-        await tx.paymentReconciliation.updateMany({
+        const resolvedRecons = await tx.paymentReconciliation.updateMany({
           where: {
             orderId: refundLookup.payment.orderId,
             paymentId: refundLookup.payment.id,
@@ -436,6 +436,29 @@ export const webhookRoutes: FastifyPluginAsync<WebhookRoutesOptions> = async (
             resolvedAt: now,
           },
         });
+
+        const orderRow = await tx.order.findUniqueOrThrow({
+          where: { id: refundLookup.payment.orderId },
+        });
+
+        if (resolvedRecons.count > 0) {
+          await tx.orderEvent.create({
+            data: {
+              orderId: orderRow.id,
+              actorType: 'WEBHOOK',
+              eventType: 'RECONCILIATION_RESOLVED',
+              fromStatus: orderRow.status,
+              toStatus: orderRow.status,
+              reason: `Confirmed via refund.processed webhook (${refundEntity.id})`,
+              metadata: {
+                refundId: refund.id,
+                providerRefundId: refund.providerRefundId ?? refundEntity.id,
+                originalReason: 'REFUND_TIMEOUT_RECONCILE',
+                resolvedCount: resolvedRecons.count,
+              },
+            },
+          });
+        }
 
         const allRefunds = await tx.refund.findMany({
           where: { paymentId: refundLookup.payment.id },
@@ -452,9 +475,7 @@ export const webhookRoutes: FastifyPluginAsync<WebhookRoutesOptions> = async (
             where: { id: paymentRow.id },
             data: { status: 'REFUNDED', updatedAt: now },
           });
-          const orderRow = await tx.order.findUniqueOrThrow({
-            where: { id: refundLookup.payment.orderId },
-          });
+          const nextOrderStatus = orderRow.status !== 'CANCELLED' ? 'REFUNDED' : orderRow.status;
           await tx.order.update({
             where: { id: orderRow.id },
             data: {
@@ -462,6 +483,20 @@ export const webhookRoutes: FastifyPluginAsync<WebhookRoutesOptions> = async (
               // Never overwrite CANCELLED status
               ...(orderRow.status !== 'CANCELLED' ? { status: 'REFUNDED' } : {}),
               updatedAt: now,
+            },
+          });
+          await tx.orderEvent.create({
+            data: {
+              orderId: orderRow.id,
+              actorType: 'WEBHOOK',
+              eventType: 'REFUND_CONFIRMED',
+              fromStatus: orderRow.status,
+              toStatus: nextOrderStatus,
+              metadata: {
+                refundId: refund.id,
+                providerRefundId: refund.providerRefundId ?? refundEntity.id,
+                amount: refund.amount,
+              },
             },
           });
         }
@@ -780,6 +815,17 @@ export const webhookRoutes: FastifyPluginAsync<WebhookRoutesOptions> = async (
           where: { id: currentEvent.id },
           data: { status: 'PROCESSED', processedAt: now },
         });
+        await tx.orderEvent.create({
+          data: {
+            orderId: order.id,
+            actorType: 'WEBHOOK',
+            eventType: 'LATE_CAPTURE_RECONCILED',
+            fromStatus: order.status,
+            toStatus: order.status,
+            reason: 'Late capture on cancelled order',
+            metadata: { providerPaymentId, amount: eventAmount },
+          },
+        });
         return { kind: 'late_capture_reconciled' as const };
       }
 
@@ -833,6 +879,17 @@ export const webhookRoutes: FastifyPluginAsync<WebhookRoutesOptions> = async (
             },
             update: {},
           });
+          await tx.orderEvent.create({
+            data: {
+              orderId: order.id,
+              actorType: 'WEBHOOK',
+              eventType: 'LATE_CAPTURE_RECONCILED',
+              fromStatus: order.status,
+              toStatus: order.status,
+              reason: 'Insufficient physical stock on capture',
+              metadata: { providerPaymentId, amount: eventAmount },
+            },
+          });
           await tx.webhookEvent.update({
             where: { id: currentEvent.id },
             data: { status: 'PROCESSED', processedAt: now },
@@ -870,6 +927,16 @@ export const webhookRoutes: FastifyPluginAsync<WebhookRoutesOptions> = async (
           status: 'PAYMENT_CONFIRMED',
           paymentStatus: 'SUCCESS',
           updatedAt: now,
+        },
+      });
+      await tx.orderEvent.create({
+        data: {
+          orderId: order.id,
+          actorType: 'WEBHOOK',
+          eventType: 'PAYMENT_CAPTURED',
+          fromStatus: order.status,
+          toStatus: 'PAYMENT_CONFIRMED',
+          metadata: { providerPaymentId, amount: eventAmount },
         },
       });
 

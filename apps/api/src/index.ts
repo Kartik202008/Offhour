@@ -16,6 +16,7 @@ import { orderRoutes } from './routes/orders.js';
 import { paymentRoutes } from './routes/payments.js';
 import { webhookRoutes } from './routes/webhooks.js';
 import { adminRefundRoutes } from './routes/refunds.js';
+import { adminOrderRoutes } from './routes/admin-orders.js';
 import type { RazorpayClient } from './lib/razorpay.js';
 
 export interface BuildAppOptions {
@@ -58,6 +59,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   void app.register(authBridgeRoutes, { prefix: '/api/auth' });
   void app.register(meRoutes, { prefix: '/api/v1/me' });
   void app.register(adminRoutes, { prefix: '/api/v1/admin' });
+  void app.register(adminOrderRoutes, { prefix: '/api/v1/admin' });
   void app.register(adminRefundRoutes, {
     prefix: '/api/v1/admin',
     razorpayClient: options.razorpayClient,

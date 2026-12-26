@@ -44,3 +44,9 @@ export const PaymentReconciliationQuerySchema = z.object({
 });
 
 export type PaymentReconciliationQuery = z.infer<typeof PaymentReconciliationQuerySchema>;
+
+export const ResolveReconciliationInputSchema = z.object({
+  resolution: z.string().trim().min(1, 'Resolution note is required').max(1000),
+});
+
+export type ResolveReconciliationInput = z.infer<typeof ResolveReconciliationInputSchema>;

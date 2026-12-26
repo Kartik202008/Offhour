@@ -53,6 +53,13 @@ enum ReconciliationStatus {
   RESOLVED
 }
 
+enum OrderEventActorType {
+  CUSTOMER
+  ADMIN
+  SYSTEM
+  WEBHOOK
+}
+
 model User {
   id            String    @id @default(uuid())
   email         String    @unique
@@ -241,10 +248,16 @@ model Order {
   idempotencyKey     String?
   requestFingerprint String?
   razorpayReceipt    String?
+  carrier            String?
+  trackingNumber     String?
+  trackingUrl        String?
+  shippedAt          DateTime?
+  deliveredAt        DateTime?
   items              OrderItem[]
   payments           Payment[]
   reservations       InventoryReservation[]
   reconciliations    PaymentReconciliation[]
+  events             OrderEvent[]
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
@@ -377,4 +390,21 @@ model PaymentReconciliation {
   @@index([orderId])
   @@index([status])
   @@index([providerPaymentId])
+}
+
+model OrderEvent {
+  id         String              @id @default(uuid())
+  orderId    String
+  order      Order               @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  actorType  OrderEventActorType
+  actorId    String?
+  eventType  String
+  fromStatus OrderStatus?
+  toStatus   OrderStatus
+  reason     String?
+  metadata   Json?
+  createdAt  DateTime            @default(now())
+
+  @@index([orderId, createdAt])
+  @@index([eventType])
 }

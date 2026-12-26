@@ -171,7 +171,8 @@ const cartRoutes: FastifyPluginAsync = async (fastify) => {
 
       const itemsWithVariant = result.items.map(formatCartItemWithVariant);
       const totalAmount = itemsWithVariant.reduce(
-        (sum, item) => sum + item.variant.product.price * item.quantity,
+        (sum, item) =>
+          sum + Math.max(0, item.variant.product.price + item.variant.priceAdj) * item.quantity,
         0
       );
 
@@ -340,7 +341,8 @@ const cartRoutes: FastifyPluginAsync = async (fastify) => {
 
       const itemsWithVariant = fullCart.items.map(formatCartItemWithVariant);
       const totalAmount = itemsWithVariant.reduce(
-        (sum, item) => sum + item.variant.product.price * item.quantity,
+        (sum, item) =>
+          sum + Math.max(0, item.variant.product.price + item.variant.priceAdj) * item.quantity,
         0
       );
 
@@ -513,7 +515,8 @@ const cartRoutes: FastifyPluginAsync = async (fastify) => {
 
       const itemsWithVariant = fullCart.items.map(formatCartItemWithVariant);
       const totalAmount = itemsWithVariant.reduce(
-        (sum, item) => sum + item.variant.product.price * item.quantity,
+        (sum, item) =>
+          sum + Math.max(0, item.variant.product.price + item.variant.priceAdj) * item.quantity,
         0
       );
 

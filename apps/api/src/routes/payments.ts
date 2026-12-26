@@ -385,6 +385,12 @@ export const paymentRoutes: FastifyPluginAsync<PaymentRoutesOptions> = async (fa
           return existingReady;
         }
 
+        const currentPayment = await tx.payment.findUnique({ where: { id: prep.payment.id } });
+        if (currentPayment?.providerOrderId) {
+          // Concurrent caller already attached a providerOrderId to this exact attempt — never overwrite it
+          return currentPayment;
+        }
+
         const updatedPayment = await tx.payment.update({
           where: { id: prep.payment.id },
           data: {

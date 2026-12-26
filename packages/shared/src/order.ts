@@ -31,6 +31,11 @@ export const OrderSchema = z.object({
   idempotencyKey: z.string().optional(),
   requestFingerprint: z.string().optional(),
   razorpayReceipt: z.string().optional(),
+  carrier: z.string().nullable().optional(),
+  trackingNumber: z.string().nullable().optional(),
+  trackingUrl: z.string().nullable().optional(),
+  shippedAt: z.string().datetime().nullable().optional(),
+  deliveredAt: z.string().datetime().nullable().optional(),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
 });
@@ -69,3 +74,39 @@ export const OrderCreateInputSchema = z.object({
 });
 
 export type OrderCreateInput = z.infer<typeof OrderCreateInputSchema>;
+
+export const OrderEventActorTypeSchema = z.enum(['CUSTOMER', 'ADMIN', 'SYSTEM', 'WEBHOOK']);
+export type OrderEventActorType = z.infer<typeof OrderEventActorTypeSchema>;
+
+export const OrderEventSchema = z.object({
+  id: z.string().uuid(),
+  orderId: z.string().uuid(),
+  actorType: OrderEventActorTypeSchema,
+  actorId: z.string().nullable().optional(),
+  eventType: z.string(),
+  fromStatus: OrderStatusSchema.nullable().optional(),
+  toStatus: OrderStatusSchema,
+  reason: z.string().nullable().optional(),
+  metadata: z.record(z.string(), z.unknown()).nullable().optional(),
+  createdAt: z.string().datetime(),
+});
+export type OrderEvent = z.infer<typeof OrderEventSchema>;
+
+export const CancelOrderInputSchema = z.object({
+  reason: z.string().trim().max(500).optional(),
+});
+export type CancelOrderInput = z.infer<typeof CancelOrderInputSchema>;
+
+export const FulfillOrderInputSchema = z.object({
+  carrier: z.string().trim().min(1).max(120),
+  trackingNumber: z.string().trim().min(1).max(120),
+  trackingUrl: z
+    .string()
+    .trim()
+    .url()
+    .refine((u) => /^https?:\/\//i.test(u), 'trackingUrl must use http or https')
+    .optional(),
+  shippedAt: z.string().datetime().optional(),
+  deliveredAt: z.string().datetime().optional(),
+});
+export type FulfillOrderInput = z.infer<typeof FulfillOrderInputSchema>;

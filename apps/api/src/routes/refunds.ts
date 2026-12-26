@@ -6,6 +6,7 @@ import {
   ErrorCode,
   ErrorResponseSchema,
   PaymentReconciliationQuerySchema,
+  ResolveReconciliationInputSchema,
   jsonSchema,
 } from '@offhour/shared';
 import { db } from '../lib/db.js';
@@ -517,6 +518,7 @@ export const adminRefundRoutes: FastifyPluginAsync<RefundRoutesOptions> = async 
               data: { status: 'REFUNDED', updatedAt: now },
             });
             const orderRow = await tx.order.findUniqueOrThrow({ where: { id: orderId } });
+            const nextOrderStatus = orderRow.status !== 'CANCELLED' ? 'REFUNDED' : orderRow.status;
             await tx.order.update({
               where: { id: orderId },
               data: {
@@ -524,6 +526,21 @@ export const adminRefundRoutes: FastifyPluginAsync<RefundRoutesOptions> = async 
                 // Never overwrite CANCELLED status
                 ...(orderRow.status !== 'CANCELLED' ? { status: 'REFUNDED' } : {}),
                 updatedAt: now,
+              },
+            });
+            await tx.orderEvent.create({
+              data: {
+                orderId,
+                actorType: 'ADMIN',
+                actorId: request.authUser!.id,
+                eventType: 'REFUND_CONFIRMED',
+                fromStatus: orderRow.status,
+                toStatus: nextOrderStatus,
+                metadata: {
+                  refundId: updatedRefund.id,
+                  providerRefundId: providerRefund.id,
+                  amount: updatedRefund.amount,
+                },
               },
             });
           }
@@ -605,6 +622,142 @@ export const adminRefundRoutes: FastifyPluginAsync<RefundRoutesOptions> = async 
         pageSize: query.pageSize,
         total,
         totalPages: Math.ceil(total / query.pageSize),
+      });
+    }
+  );
+
+  /**
+   * PATCH /api/v1/admin/reconciliations/:id
+   * Manually resolve an OPEN reconciliation with a required audit resolution note.
+   */
+  fastify.patch(
+    '/reconciliations/:id',
+    {
+      preHandler: [requireRole('ADMIN')],
+      schema: {
+        params: {
+          type: 'object',
+          properties: { id: { type: 'string' } },
+          required: ['id'],
+        },
+        response: {
+          400: jsonSchema(ErrorResponseSchema),
+          401: jsonSchema(ErrorResponseSchema),
+          403: jsonSchema(ErrorResponseSchema),
+          404: jsonSchema(ErrorResponseSchema),
+          409: jsonSchema(ErrorResponseSchema),
+        },
+      },
+    },
+    async (request, reply) => {
+      let id: string;
+      let body: z.infer<typeof ResolveReconciliationInputSchema>;
+      try {
+        id = z.string().uuid().parse((request.params as { id: string }).id);
+        body = ResolveReconciliationInputSchema.parse(request.body);
+      } catch (e) {
+        if (e instanceof ZodError) {
+          return reply.status(400).send({
+            error: {
+              code: ErrorCode.VALIDATION_ERROR,
+              message: 'Request validation failed',
+              details: { validation: e.flatten() },
+            },
+            requestId: request.id,
+          });
+        }
+        throw e;
+      }
+
+      const adminId = request.authUser!.id;
+
+      const result = await runRefundTx(async (tx) => {
+        // Unlocked discovery so we strictly follow global lock order: Order -> PaymentReconciliation
+        const lookup = await tx.paymentReconciliation.findUnique({
+          where: { id },
+          select: { id: true, orderId: true },
+        });
+        if (!lookup) {
+          return { kind: 'not_found' as const };
+        }
+
+        await tx.$queryRaw(
+          Prisma.sql`SELECT "id" FROM "Order" WHERE "id" = ${lookup.orderId} FOR UPDATE`
+        );
+        const locked = await tx.$queryRaw<{ id: string }[]>(
+          Prisma.sql`SELECT "id" FROM "PaymentReconciliation" WHERE "id" = ${id} FOR UPDATE`
+        );
+        if (locked.length === 0) {
+          return { kind: 'not_found' as const };
+        }
+
+        const existing = await tx.paymentReconciliation.findUniqueOrThrow({ where: { id } });
+        if (existing.status === 'RESOLVED') {
+          return { kind: 'already_resolved' as const };
+        }
+
+        const now = new Date();
+        const updated = await tx.paymentReconciliation.update({
+          where: { id },
+          data: {
+            status: 'RESOLVED',
+            resolution: body.resolution,
+            resolvedAt: now,
+          },
+        });
+
+        const order = await tx.order.findUniqueOrThrow({ where: { id: existing.orderId } });
+        await tx.orderEvent.create({
+          data: {
+            orderId: existing.orderId,
+            actorType: 'ADMIN',
+            actorId: adminId,
+            eventType: 'RECONCILIATION_RESOLVED',
+            fromStatus: order.status,
+            toStatus: order.status,
+            reason: body.resolution,
+            metadata: {
+              reconciliationId: id,
+              originalReason: existing.reason,
+            },
+          },
+        });
+
+        return { kind: 'ok' as const, reconciliation: updated };
+      });
+
+      if (result.kind === 'not_found') {
+        return reply.status(404).send({
+          error: { code: ErrorCode.NOT_FOUND, message: 'Reconciliation record not found' },
+          requestId: request.id,
+        });
+      }
+
+      if (result.kind === 'already_resolved') {
+        return reply.status(409).send({
+          error: {
+            code: ErrorCode.CONFLICT,
+            message: 'Reconciliation record is already resolved',
+          },
+          requestId: request.id,
+        });
+      }
+
+      const r = result.reconciliation;
+      return reply.status(200).send({
+        reconciliation: {
+          id: r.id,
+          orderId: r.orderId,
+          paymentId: r.paymentId ?? undefined,
+          providerOrderId: r.providerOrderId ?? undefined,
+          providerPaymentId: r.providerPaymentId ?? undefined,
+          amount: r.amount,
+          reason: r.reason,
+          status: r.status,
+          resolution: r.resolution ?? undefined,
+          resolvedAt: r.resolvedAt ? r.resolvedAt.toISOString() : undefined,
+          createdAt: r.createdAt.toISOString(),
+        },
       });
     }
   );

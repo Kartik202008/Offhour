@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { z, ZodError } from 'zod';
 import crypto from 'crypto';
 import {
+  CancelOrderInputSchema,
   OrderResponseSchema,
   OrdersResponseSchema,
   ErrorCode,
@@ -152,6 +153,11 @@ function serializeOrder(order: {
   idempotencyKey: string | null;
   requestFingerprint: string | null;
   razorpayReceipt: string | null;
+  carrier?: string | null;
+  trackingNumber?: string | null;
+  trackingUrl?: string | null;
+  shippedAt?: Date | null;
+  deliveredAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }) {
@@ -167,6 +173,11 @@ function serializeOrder(order: {
     idempotencyKey: order.idempotencyKey,
     requestFingerprint: order.requestFingerprint,
     razorpayReceipt: order.razorpayReceipt,
+    carrier: order.carrier ?? null,
+    trackingNumber: order.trackingNumber ?? null,
+    trackingUrl: order.trackingUrl ?? null,
+    shippedAt: order.shippedAt ? order.shippedAt.toISOString() : null,
+    deliveredAt: order.deliveredAt ? order.deliveredAt.toISOString() : null,
     createdAt: order.createdAt.toISOString(),
     updatedAt: order.updatedAt.toISOString(),
   };
@@ -392,11 +403,12 @@ const orderRoutes: FastifyPluginAsync = async (fastify) => {
           }
         }
 
-        // Compute total strictly from server-side prices (never decrement physical stock!)
+        // Compute total strictly from server-side prices (product.price + variant.priceAdj; never decrement physical stock!)
         let totalAmount = 0;
         for (const item of cartItems) {
           const variant = variantMap.get(item.variantId)!;
-          totalAmount += variant.product.price * item.quantity;
+          const unitPrice = Math.max(0, variant.product.price + variant.priceAdj);
+          totalAmount += unitPrice * item.quantity;
         }
 
         // Generate unique order number
@@ -436,6 +448,7 @@ const orderRoutes: FastifyPluginAsync = async (fastify) => {
         const orderItems = await Promise.all(
           cartItems.map((item) => {
             const variant = variantMap.get(item.variantId)!;
+            const unitPrice = Math.max(0, variant.product.price + variant.priceAdj);
             return tx.orderItem.create({
               data: {
                 orderId: order.id,
@@ -444,12 +457,28 @@ const orderRoutes: FastifyPluginAsync = async (fastify) => {
                 sku: variant.sku,
                 name: variant.product.name,
                 quantity: item.quantity,
-                unitPrice: variant.product.price,
-                totalPrice: variant.product.price * item.quantity,
+                unitPrice,
+                totalPrice: unitPrice * item.quantity,
               },
             });
           })
         );
+
+        // Append-only OrderEvent audit record
+        await tx.orderEvent.create({
+          data: {
+            orderId: order.id,
+            actorType: 'CUSTOMER',
+            actorId: userId,
+            eventType: 'ORDER_CREATED',
+            fromStatus: null,
+            toStatus: 'PENDING',
+            metadata: {
+              totalAmount,
+              itemCount: cartItems.length,
+            },
+          },
+        });
 
         // Create ACTIVE inventory reservations (TTL 15 min; physical stock untouched)
         const expiresAt = new Date(now.getTime() + RESERVATION_TTL_MINUTES * 60 * 1000);
@@ -719,6 +748,171 @@ const orderRoutes: FastifyPluginAsync = async (fastify) => {
       });
     }
   );
+
+  // POST /api/v1/orders/:orderId/cancel - Customer order cancellation (owner only)
+  fastify.post(
+    '/:orderId/cancel',
+    {
+      preHandler: [requireAuth],
+      schema: {
+        params: {
+          type: 'object',
+          properties: { orderId: { type: 'string' } },
+          required: ['orderId'],
+        },
+        response: {
+          400: jsonSchema(ErrorResponseSchema),
+          401: jsonSchema(ErrorResponseSchema),
+          404: jsonSchema(ErrorResponseSchema),
+          409: jsonSchema(ErrorResponseSchema),
+        },
+      },
+    },
+    async (request, reply) => {
+      let orderId: string;
+      let reason: string | undefined;
+      try {
+        orderId = z.string().uuid().parse((request.params as { orderId: string }).orderId);
+        if (request.body !== undefined && request.body !== null) {
+          reason = CancelOrderInputSchema.parse(request.body).reason;
+        }
+      } catch (e) {
+        if (e instanceof ZodError) {
+          return reply.status(400).send({
+            error: {
+              code: ErrorCode.VALIDATION_ERROR,
+              message: 'Request validation failed',
+              details: { validation: e.flatten() },
+            },
+            requestId: request.id,
+          });
+        }
+        throw e;
+      }
+
+      const userId = request.authUser!.id;
+
+      const result = await runOrderTx(async (tx) => {
+        const now = new Date();
+
+        // Discover variants for global lock ordering:
+        // ProductVariant (asc id) -> Order -> Payment (asc id) -> InventoryReservation (asc id)
+        const orderLookup = await tx.order.findFirst({
+          where: { id: orderId, userId },
+          select: { id: true },
+        });
+        if (!orderLookup) {
+          return { kind: 'not_found' as const };
+        }
+
+        const resVariants = await tx.inventoryReservation.findMany({
+          where: { orderId },
+          select: { variantId: true },
+        });
+        const variantIds = [...new Set(resVariants.map((r) => r.variantId))].sort();
+
+        if (variantIds.length > 0) {
+          await tx.$queryRaw(
+            Prisma.sql`SELECT "id" FROM "ProductVariant" WHERE "id" IN (${Prisma.join(variantIds)}) ORDER BY "id" ASC FOR UPDATE`
+          );
+        }
+
+        await tx.$queryRaw(
+          Prisma.sql`SELECT "id" FROM "Order" WHERE "id" = ${orderId} FOR UPDATE`
+        );
+
+        await tx.$queryRaw(
+          Prisma.sql`SELECT "id" FROM "Payment" WHERE "orderId" = ${orderId} ORDER BY "id" ASC FOR UPDATE`
+        );
+
+        await tx.$queryRaw(
+          Prisma.sql`SELECT "id" FROM "InventoryReservation" WHERE "orderId" = ${orderId} ORDER BY "id" ASC FOR UPDATE`
+        );
+
+        const order = await tx.order.findUniqueOrThrow({ where: { id: orderId } });
+        if (order.userId !== userId) {
+          return { kind: 'not_found' as const };
+        }
+
+        // Idempotent if already CANCELLED
+        if (order.status === 'CANCELLED') {
+          return { kind: 'ok' as const, order, releasedCount: 0 };
+        }
+
+        if (
+          order.status !== 'PENDING' &&
+          order.status !== 'RAZORPAY_FAILED' &&
+          order.status !== 'PAYMENT_PENDING'
+        ) {
+          return { kind: 'cannot_cancel' as const, status: order.status };
+        }
+
+        const payments = await tx.payment.findMany({
+          where: { orderId },
+          select: { status: true },
+        });
+        if (payments.some((p) => p.status === 'SUCCESS' || p.status === 'REFUNDED')) {
+          return { kind: 'already_paid' as const };
+        }
+
+        const released = await tx.inventoryReservation.updateMany({
+          where: { orderId, status: 'ACTIVE' },
+          data: { status: 'RELEASED', updatedAt: now },
+        });
+
+        const updatedOrder = await tx.order.update({
+          where: { id: orderId },
+          data: { status: 'CANCELLED', updatedAt: now },
+        });
+
+        await tx.orderEvent.create({
+          data: {
+            orderId,
+            actorType: 'CUSTOMER',
+            actorId: userId,
+            eventType: 'ORDER_CANCELLED',
+            fromStatus: order.status,
+            toStatus: 'CANCELLED',
+            reason: reason ?? null,
+            metadata: { releasedReservations: released.count },
+          },
+        });
+
+        return { kind: 'ok' as const, order: updatedOrder, releasedCount: released.count };
+      });
+
+      if (result.kind === 'not_found') {
+        return reply.status(404).send({
+          error: { code: ErrorCode.NOT_FOUND, message: 'Order not found' },
+          requestId: request.id,
+        });
+      }
+
+      if (result.kind === 'cannot_cancel' || result.kind === 'already_paid') {
+        return reply.status(409).send({
+          error: {
+            code: ErrorCode.CONFLICT,
+            message:
+              result.kind === 'already_paid'
+                ? 'Paid orders cannot be cancelled directly'
+                : `Order in status ${result.status} cannot be cancelled`,
+          },
+          requestId: request.id,
+        });
+      }
+
+      const items = await db.orderItem.findMany({
+        where: { orderId },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      });
+
+      return reply.status(200).send({
+        order: serializeOrder(result.order),
+        items: items.map(serializeOrderItem),
+        releasedReservations: result.releasedCount,
+      });
+    }
+  );
 };
 
 export { orderRoutes };
@@ -807,10 +1001,28 @@ async function runExpireReservationsInTx(
       client.inventoryReservation.count({ where: { orderId, status: 'CONSUMED' } }),
     ]);
 
-    if (activeCount === 0 && consumedCount === 0 && order.status === 'PENDING') {
+    if (
+      activeCount === 0 &&
+      consumedCount === 0 &&
+      order.paymentStatus !== 'SUCCESS' &&
+      order.paymentStatus !== 'REFUNDED' &&
+      (order.status === 'PENDING' ||
+        order.status === 'PAYMENT_PENDING' ||
+        order.status === 'RAZORPAY_FAILED')
+    ) {
       await client.order.update({
         where: { id: orderId },
         data: { status: 'CANCELLED', updatedAt: now },
+      });
+      await client.orderEvent.create({
+        data: {
+          orderId,
+          actorType: 'SYSTEM',
+          eventType: 'ORDER_EXPIRED',
+          fromStatus: order.status,
+          toStatus: 'CANCELLED',
+          reason: 'Inventory reservation expired',
+        },
       });
       cancelledOrderCount += 1;
     }
