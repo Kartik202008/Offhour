@@ -1,11 +1,11 @@
 import type { Metadata } from 'next';
-import { AdminOverviewView } from '@/components/AdminOverviewView/AdminOverviewView';
+import { AdminConsole } from '@/components/AdminConsole/AdminConsole';
 
 export const metadata: Metadata = {
-  title: 'Admin Overview — OFFHOUR',
-  description: 'Restricted OFFHOUR administrator overview of live accounts and catalog inventory.',
+  title: 'Admin Console — OFFHOUR',
+  description: 'OFFHOUR operations console for catalog, inventory, orders, refunds, and reconciliations.',
 };
 
 export default function AdminPage() {
-  return <AdminOverviewView />;
+  return <AdminConsole />;
 }

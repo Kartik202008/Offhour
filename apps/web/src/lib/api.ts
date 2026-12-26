@@ -373,3 +373,614 @@ export async function removeWishlistItem(productId: string): Promise<void> {
 export async function getAdminOverview(): Promise<AdminOverviewResponse> {
   return fetchJson<AdminOverviewResponse>('/api/v1/admin/overview');
 }
+
+/* ---------- Customer Cart ---------- */
+
+export interface CartItemWithVariant {
+  id: string;
+  cartId: string;
+  variantId: string;
+  quantity: number;
+  createdAt: string;
+  updatedAt: string;
+  variant: {
+    id: string;
+    sku: string;
+    size: string;
+    color: string;
+    stock: number;
+    priceAdj: number;
+    product: {
+      id: string;
+      name: string;
+      price: number;
+      currency: string;
+      isActive: boolean;
+    };
+  };
+}
+
+export interface CartWithItemsResponse {
+  cart: {
+    id: string;
+    userId: string;
+    createdAt: string;
+    updatedAt: string;
+  };
+  items: CartItemWithVariant[];
+  totalAmount: number;
+}
+
+export async function getCart(): Promise<CartWithItemsResponse> {
+  return fetchJson<CartWithItemsResponse>('/api/v1/cart');
+}
+
+export async function addCartItem(variantId: string, quantity = 1): Promise<CartWithItemsResponse> {
+  return fetchJson<CartWithItemsResponse>('/api/v1/cart/items', {
+    method: 'POST',
+    body: JSON.stringify({ variantId, quantity }),
+  });
+}
+
+export async function updateCartItem(
+  itemId: string,
+  quantity: number
+): Promise<CartWithItemsResponse> {
+  return fetchJson<CartWithItemsResponse>(`/api/v1/cart/items/${encodeURIComponent(itemId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ quantity }),
+  });
+}
+
+export async function removeCartItem(itemId: string): Promise<void> {
+  await fetchJson<void>(`/api/v1/cart/items/${encodeURIComponent(itemId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function clearCart(): Promise<void> {
+  await fetchJson<void>('/api/v1/cart', { method: 'DELETE' });
+}
+
+/* ---------- Customer Orders & Payments ---------- */
+
+export interface OrderRecord {
+  id: string;
+  userId: string;
+  orderNumber: string;
+  status: string;
+  paymentStatus: string;
+  paymentMethod?: 'ONLINE' | 'COD';
+  subtotalAmount?: number | null;
+  discountAmount?: number;
+  appliedVoucherCode?: string | null;
+  totalAmount: number;
+  currency: string;
+  addressSnapshot: Record<string, unknown>;
+  carrier?: string | null;
+  trackingNumber?: string | null;
+  trackingUrl?: string | null;
+  shippedAt?: string | null;
+  deliveredAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface VoucherRecord {
+  id: string;
+  code: string;
+  sourceOrderId?: string | null;
+  amount: number;
+  currency: string;
+  isUsed: boolean;
+  usedAt?: string | null;
+  usedOrderId?: string | null;
+  expiresAt: string;
+  createdAt: string;
+}
+
+export interface OrderItemRecord {
+  id: string;
+  orderId: string;
+  productId: string;
+  variantId: string;
+  sku: string;
+  name: string;
+  quantity: number;
+  unitPrice: number;
+  totalPrice: number;
+  createdAt: string;
+}
+
+export interface OrderDetailResponse {
+  order: OrderRecord;
+  items: OrderItemRecord[];
+  issuedVoucher?: VoucherRecord;
+}
+
+export interface OrdersListResponse {
+  items: OrderRecord[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface InitPaymentResponse {
+  payment: {
+    id: string;
+    orderId: string;
+    provider: string;
+    providerOrderId?: string | null;
+    providerPaymentId?: string | null;
+    amount: number;
+    currency: string;
+    status: string;
+  };
+  razorpayOrder: {
+    id: string;
+    amount: number;
+    currency: string;
+  };
+  keyId: string;
+  mode: 'test';
+  isRetry: boolean;
+}
+
+export async function checkoutOrder(input: {
+  addressId: string;
+  idempotencyKey: string;
+  paymentMethod?: 'ONLINE' | 'COD';
+  voucherCode?: string;
+}): Promise<OrderDetailResponse> {
+  return fetchJson<OrderDetailResponse>('/api/v1/orders', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function getVouchers(): Promise<{ items: VoucherRecord[] }> {
+  return fetchJson<{ items: VoucherRecord[] }>('/api/v1/vouchers');
+}
+
+export async function validateVoucher(code: string): Promise<{ voucher: VoucherRecord }> {
+  return fetchJson<{ voucher: VoucherRecord }>('/api/v1/vouchers/validate', {
+    method: 'POST',
+    body: JSON.stringify({ code }),
+  });
+}
+
+export async function getOrders(page = 1, pageSize = 20): Promise<OrdersListResponse> {
+  return fetchJson<OrdersListResponse>(`/api/v1/orders?page=${page}&pageSize=${pageSize}`);
+}
+
+export async function getOrderById(orderId: string): Promise<OrderDetailResponse> {
+  return fetchJson<OrderDetailResponse>(`/api/v1/orders/${encodeURIComponent(orderId)}`);
+}
+
+export async function cancelOrder(
+  orderId: string,
+  reason?: string
+): Promise<OrderDetailResponse & { releasedReservations: number }> {
+  return fetchJson<OrderDetailResponse & { releasedReservations: number }>(
+    `/api/v1/orders/${encodeURIComponent(orderId)}/cancel`,
+    {
+      method: 'POST',
+      body: JSON.stringify(reason ? { reason } : {}),
+    }
+  );
+}
+
+export async function initOrderPayment(orderId: string): Promise<InitPaymentResponse> {
+  return fetchJson<InitPaymentResponse>(
+    `/api/v1/orders/${encodeURIComponent(orderId)}/payment`,
+    { method: 'POST' }
+  );
+}
+
+export async function verifyOrderPayment(
+  orderId: string,
+  input: {
+    razorpayOrderId: string;
+    razorpayPaymentId: string;
+    razorpaySignature: string;
+  }
+): Promise<{ status: string; payment: InitPaymentResponse['payment'] }> {
+  return fetchJson<{ status: string; payment: InitPaymentResponse['payment'] }>(
+    `/api/v1/orders/${encodeURIComponent(orderId)}/payment/verify`,
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }
+  );
+}
+
+/* ---------- Admin Operations (Catalog, Inventory, Orders, Refunds, Reconciliations) ---------- */
+
+export interface AdminCategoryItem {
+  id: string;
+  slug: string;
+  name: string;
+  productCount: number;
+}
+
+export interface AdminVariantItem {
+  id: string;
+  sku: string;
+  size: string;
+  color: string;
+  stock: number;
+  priceAdj: number;
+  isActive: boolean;
+  productId: string;
+  activeReserved?: number;
+  availableStock?: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminProductListItem {
+  id: string;
+  slug: string;
+  name: string;
+  description: string | null;
+  price: number;
+  mrpPrice?: number | null;
+  currency: string;
+  categoryId: string;
+  isActive: boolean;
+  category: { id: string; slug: string; name: string };
+  variantCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminProductDetailItem {
+  id: string;
+  slug: string;
+  name: string;
+  description: string | null;
+  price: number;
+  mrpPrice?: number | null;
+  currency: string;
+  categoryId: string;
+  isActive: boolean;
+  category: { id: string; slug: string; name: string };
+  variants: AdminVariantItem[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface InventoryAdjustmentItem {
+  id: string;
+  variantId: string;
+  actorId: string | null;
+  delta: number;
+  previousStock: number;
+  newStock: number;
+  reason: string;
+  note: string | null;
+  refundId: string | null;
+  createdAt: string;
+}
+
+export interface AdminOrderListItem extends OrderRecord {
+  customer: { id: string; email: string; name: string | null };
+  counts: { items: number; payments: number; reconciliations: number };
+}
+
+export interface AdminOrderDetailResponse {
+  order: OrderRecord;
+  customer: { id: string; email: string; name: string | null };
+  items: OrderItemRecord[];
+  payments: Array<{
+    id: string;
+    providerOrderId?: string;
+    providerPaymentId?: string;
+    amount: number;
+    currency: string;
+    status: string;
+    refunds: Array<{
+      id: string;
+      providerRefundId?: string;
+      idempotencyKey: string;
+      amount: number;
+      reason?: string;
+      status: string;
+      error?: string;
+      createdAt: string;
+    }>;
+  }>;
+  reconciliations: AdminReconciliationItem[];
+  events: Array<{
+    id: string;
+    actorType: string;
+    eventType: string;
+    fromStatus: string | null;
+    toStatus: string;
+    reason: string | null;
+    createdAt: string;
+  }>;
+}
+
+export interface AdminReconciliationItem {
+  id: string;
+  orderId: string;
+  paymentId?: string;
+  providerOrderId?: string;
+  providerPaymentId?: string;
+  amount: number;
+  reason: string;
+  status: 'OPEN' | 'RESOLVED';
+  resolution?: string;
+  resolvedAt?: string;
+  createdAt: string;
+}
+
+export async function getAdminCategories(): Promise<{ items: AdminCategoryItem[] }> {
+  return fetchJson<{ items: AdminCategoryItem[] }>('/api/v1/admin/categories');
+}
+
+export async function createAdminCategory(input: {
+  slug: string;
+  name: string;
+}): Promise<{ category: { id: string; slug: string; name: string } }> {
+  return fetchJson('/api/v1/admin/categories', { method: 'POST', body: JSON.stringify(input) });
+}
+
+export async function updateAdminCategory(
+  id: string,
+  input: { slug?: string; name?: string }
+): Promise<{ category: { id: string; slug: string; name: string } }> {
+  return fetchJson(`/api/v1/admin/categories/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function deleteAdminCategory(id: string): Promise<void> {
+  await fetchJson<void>(`/api/v1/admin/categories/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+export async function getAdminProducts(params?: {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+}): Promise<{ items: AdminProductListItem[]; total: number }> {
+  const qs = new URLSearchParams();
+  if (params?.page) qs.set('page', String(params.page));
+  if (params?.pageSize) qs.set('pageSize', String(params.pageSize));
+  if (params?.search) qs.set('search', params.search);
+  return fetchJson(`/api/v1/admin/products${qs.toString() ? `?${qs.toString()}` : ''}`);
+}
+
+export async function getAdminProductById(
+  id: string
+): Promise<{ product: AdminProductDetailItem }> {
+  return fetchJson(`/api/v1/admin/products/${encodeURIComponent(id)}`);
+}
+
+export async function createAdminProduct(input: {
+  slug: string;
+  name: string;
+  description?: string | null;
+  price: number;
+  mrpPrice?: number | null;
+  categoryId: string;
+  isActive?: boolean;
+}): Promise<{ product: AdminProductDetailItem }> {
+  return fetchJson('/api/v1/admin/products', { method: 'POST', body: JSON.stringify(input) });
+}
+
+export async function updateAdminProduct(
+  id: string,
+  input: Partial<{
+    slug: string;
+    name: string;
+    description: string | null;
+    price: number;
+    mrpPrice: number | null;
+    categoryId: string;
+    isActive: boolean;
+  }>
+): Promise<{ product: AdminProductDetailItem }> {
+  return fetchJson(`/api/v1/admin/products/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function deactivateAdminProduct(id: string): Promise<void> {
+  await fetchJson(`/api/v1/admin/products/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+export async function createAdminVariant(
+  productId: string,
+  input: {
+    sku: string;
+    size: string;
+    color: string;
+    stock: number;
+    priceAdj: number;
+  }
+): Promise<{ variant: AdminVariantItem }> {
+  return fetchJson(`/api/v1/admin/products/${encodeURIComponent(productId)}/variants`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function updateAdminVariant(
+  variantId: string,
+  input: Partial<{
+    sku: string;
+    size: string;
+    color: string;
+    priceAdj: number;
+    isActive: boolean;
+  }>
+): Promise<{ variant: AdminVariantItem }> {
+  return fetchJson(`/api/v1/admin/variants/${encodeURIComponent(variantId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function deactivateAdminVariant(variantId: string): Promise<void> {
+  await fetchJson(`/api/v1/admin/variants/${encodeURIComponent(variantId)}`, { method: 'DELETE' });
+}
+
+export async function adjustVariantStock(
+  variantId: string,
+  input: { delta: number; reason: string; note?: string }
+): Promise<{ variant: AdminVariantItem; adjustment: InventoryAdjustmentItem }> {
+  return fetchJson(`/api/v1/admin/variants/${encodeURIComponent(variantId)}/adjust-stock`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function getVariantAdjustments(
+  variantId: string
+): Promise<{ items: InventoryAdjustmentItem[]; total: number }> {
+  return fetchJson(`/api/v1/admin/variants/${encodeURIComponent(variantId)}/adjustments?page=1&pageSize=20`);
+}
+
+export async function getAdminOrders(params?: {
+  status?: string;
+  page?: number;
+  pageSize?: number;
+}): Promise<{ items: AdminOrderListItem[]; total: number }> {
+  const qs = new URLSearchParams();
+  if (params?.status) qs.set('status', params.status);
+  if (params?.page) qs.set('page', String(params.page));
+  if (params?.pageSize) qs.set('pageSize', String(params.pageSize));
+  return fetchJson(`/api/v1/admin/orders${qs.toString() ? `?${qs.toString()}` : ''}`);
+}
+
+export async function getAdminOrderById(orderId: string): Promise<AdminOrderDetailResponse> {
+  return fetchJson(`/api/v1/admin/orders/${encodeURIComponent(orderId)}`);
+}
+
+export async function fulfillAdminOrder(
+  orderId: string,
+  input: {
+    carrier: string;
+    trackingNumber: string;
+    trackingUrl?: string;
+    deliveredAt?: string;
+  }
+): Promise<{ order: OrderRecord }> {
+  return fetchJson(`/api/v1/admin/orders/${encodeURIComponent(orderId)}/fulfill`, {
+    method: 'PATCH',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function issueAdminRefund(
+  orderId: string,
+  input: { idempotencyKey: string; amount: number; reason?: string; paymentId?: string }
+): Promise<{ refund: { id: string; status: string; amount: number }; replayed: boolean }> {
+  return fetchJson(`/api/v1/admin/orders/${encodeURIComponent(orderId)}/refunds`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function restockAdminRefund(
+  refundId: string,
+  note?: string
+): Promise<{ replayed: boolean; adjustments: InventoryAdjustmentItem[] }> {
+  return fetchJson(`/api/v1/admin/refunds/${encodeURIComponent(refundId)}/restock`, {
+    method: 'POST',
+    body: JSON.stringify(note ? { note } : {}),
+  });
+}
+
+export async function getAdminReconciliations(
+  status?: 'OPEN' | 'RESOLVED'
+): Promise<{ items: AdminReconciliationItem[]; total: number }> {
+  const qs = status ? `?status=${status}` : '';
+  return fetchJson(`/api/v1/admin/reconciliations${qs}`);
+}
+
+export async function resolveAdminReconciliation(
+  id: string,
+  resolution: string
+): Promise<{ reconciliation: AdminReconciliationItem }> {
+  return fetchJson(`/api/v1/admin/reconciliations/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ resolution }),
+  });
+}
+
+/* ---------- Reviews, Newsletter & Contact ---------- */
+
+export interface ProductReviewItem {
+  id: string;
+  productId: string;
+  userId: string;
+  authorName: string;
+  rating: number;
+  title: string | null;
+  comment: string;
+  isVerifiedPurchase: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProductReviewsResponse {
+  items: ProductReviewItem[];
+  summary: {
+    totalReviews: number;
+    averageRating: number;
+    distribution: Record<string, number>;
+  };
+}
+
+export async function getProductReviews(slug: string): Promise<ProductReviewsResponse> {
+  return fetchJson<ProductReviewsResponse>(
+    `/api/v1/products/${encodeURIComponent(slug)}/reviews`
+  );
+}
+
+export async function submitProductReview(
+  slug: string,
+  input: { rating: number; title?: string; comment: string }
+): Promise<{ review: ProductReviewItem }> {
+  return fetchJson<{ review: ProductReviewItem }>(
+    `/api/v1/products/${encodeURIComponent(slug)}/reviews`,
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }
+  );
+}
+
+export async function deleteProductReview(slug: string, reviewId: string): Promise<void> {
+  await fetchJson<void>(
+    `/api/v1/products/${encodeURIComponent(slug)}/reviews/${encodeURIComponent(reviewId)}`,
+    { method: 'DELETE' }
+  );
+}
+
+export async function subscribeNewsletter(
+  email: string
+): Promise<{ subscribed: boolean; alreadySubscribed: boolean; message: string }> {
+  return fetchJson('/api/v1/newsletter', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  });
+}
+
+export async function sendContactMessage(input: {
+  name: string;
+  email: string;
+  subject: string;
+  message: string;
+}): Promise<{ id: string; createdAt: string; message: string }> {
+  return fetchJson('/api/v1/contact', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}

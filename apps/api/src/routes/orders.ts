@@ -4,7 +4,6 @@ import { z, ZodError } from 'zod';
 import crypto from 'crypto';
 import {
   CancelOrderInputSchema,
-  OrderResponseSchema,
   OrdersResponseSchema,
   ErrorCode,
   ErrorResponseSchema,
@@ -128,9 +127,23 @@ function addressesMatch(a: AddressSnapshot, raw: unknown): boolean {
   );
 }
 
+const VOUCHER_RATE = 0.07;
+const VOUCHER_TTL_DAYS = 90;
+const VOUCHER_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+function generateVoucherCode(): string {
+  let suffix = '';
+  for (let i = 0; i < 6; i++) {
+    suffix += VOUCHER_ALPHABET[crypto.randomInt(0, VOUCHER_ALPHABET.length)];
+  }
+  return `OFF7-${suffix}`;
+}
+
 function computeRequestFingerprint(params: {
   items: { variantId: string; quantity: number }[];
   addressId: string;
+  paymentMethod?: string;
+  voucherCode?: string;
 }): string {
   const sortedItems = params.items
     .map((i) => ({ variantId: i.variantId, quantity: i.quantity }))
@@ -138,6 +151,10 @@ function computeRequestFingerprint(params: {
   const payload = JSON.stringify({
     items: sortedItems,
     addressId: params.addressId,
+    ...(params.paymentMethod && params.paymentMethod !== 'ONLINE'
+      ? { paymentMethod: params.paymentMethod }
+      : {}),
+    ...(params.voucherCode ? { voucherCode: params.voucherCode.toUpperCase() } : {}),
   });
   return crypto.createHash('sha256').update(payload).digest('hex');
 }
@@ -148,6 +165,10 @@ function serializeOrder(order: {
   orderNumber: string;
   status: string;
   paymentStatus: string;
+  paymentMethod?: string;
+  subtotalAmount?: number | null;
+  discountAmount?: number;
+  appliedVoucherCode?: string | null;
   totalAmount: number;
   currency: string;
   addressSnapshot: unknown;
@@ -168,6 +189,10 @@ function serializeOrder(order: {
     orderNumber: order.orderNumber,
     status: order.status,
     paymentStatus: order.paymentStatus,
+    paymentMethod: order.paymentMethod ?? 'ONLINE',
+    subtotalAmount: order.subtotalAmount ?? order.totalAmount,
+    discountAmount: order.discountAmount ?? 0,
+    appliedVoucherCode: order.appliedVoucherCode ?? null,
     totalAmount: order.totalAmount,
     currency: order.currency,
     addressSnapshot: order.addressSnapshot,
@@ -213,7 +238,29 @@ function serializeOrderItem(item: {
 const CheckoutInputSchema = z.object({
   idempotencyKey: z.string().min(1),
   addressId: z.string().uuid(),
+  paymentMethod: z.enum(['ONLINE', 'COD']).default('ONLINE'),
+  voucherCode: z.string().trim().min(1).max(64).optional(),
 });
+
+function serializeIssuedVoucher(v: {
+  id: string;
+  code: string;
+  amount: number;
+  currency: string;
+  isUsed: boolean;
+  expiresAt: Date;
+  createdAt: Date;
+}) {
+  return {
+    id: v.id,
+    code: v.code,
+    amount: v.amount,
+    currency: v.currency,
+    isUsed: v.isUsed,
+    expiresAt: v.expiresAt.toISOString(),
+    createdAt: v.createdAt.toISOString(),
+  };
+}
 
 const orderRoutes: FastifyPluginAsync = async (fastify) => {
   // POST /api/v1/orders - Checkout
@@ -227,11 +274,12 @@ const orderRoutes: FastifyPluginAsync = async (fastify) => {
           properties: {
             idempotencyKey: { type: 'string' },
             addressId: { type: 'string' },
+            paymentMethod: { type: 'string', enum: ['ONLINE', 'COD'] },
+            voucherCode: { type: 'string' },
           },
           required: ['idempotencyKey', 'addressId'],
         },
         response: {
-          200: jsonSchema(OrderResponseSchema),
           400: jsonSchema(ErrorResponseSchema),
           401: jsonSchema(ErrorResponseSchema),
           404: jsonSchema(ErrorResponseSchema),
@@ -258,7 +306,8 @@ const orderRoutes: FastifyPluginAsync = async (fastify) => {
       }
 
       const userId = request.authUser!.id;
-      const { idempotencyKey, addressId } = input;
+      const { idempotencyKey, addressId, paymentMethod } = input;
+      const normalizedVoucherCode = input.voucherCode?.trim().toUpperCase();
 
       const result = await runOrderTx(async (tx) => {
         const now = new Date();
@@ -306,10 +355,12 @@ const orderRoutes: FastifyPluginAsync = async (fastify) => {
           return { kind: 'empty_cart' as const };
         }
 
-        // Compute request fingerprint from current cart contents + addressId
+        // Compute request fingerprint from current cart contents + addressId + paymentMethod + voucherCode
         const fingerprint = computeRequestFingerprint({
           items: cartItems.map((item) => ({ variantId: item.variantId, quantity: item.quantity })),
           addressId,
+          paymentMethod,
+          voucherCode: normalizedVoucherCode,
         });
 
         // Check idempotency against existing order when cart is non-empty
@@ -404,13 +455,40 @@ const orderRoutes: FastifyPluginAsync = async (fastify) => {
           }
         }
 
-        // Compute total strictly from server-side prices (product.price + variant.priceAdj; never decrement physical stock!)
-        let totalAmount = 0;
+        // Compute subtotal strictly from server-side prices (product.price + variant.priceAdj; never decrement physical stock!)
+        let subtotalAmount = 0;
         for (const item of cartItems) {
           const variant = variantMap.get(item.variantId)!;
           const unitPrice = Math.max(0, variant.product.price + variant.priceAdj);
-          totalAmount += unitPrice * item.quantity;
+          subtotalAmount += unitPrice * item.quantity;
         }
+
+        // Validate and lock optional voucher atomically inside checkout transaction
+        let discountAmount = 0;
+        let redeemedVoucherId: string | null = null;
+        if (normalizedVoucherCode) {
+          const vLookup = await tx.voucher.findFirst({
+            where: { code: normalizedVoucherCode, userId },
+            select: { id: true },
+          });
+          if (!vLookup) {
+            return { kind: 'voucher_invalid' as const, reason: 'not_found' as const };
+          }
+          await tx.$queryRaw(
+            Prisma.sql`SELECT "id" FROM "Voucher" WHERE "id" = ${vLookup.id} FOR UPDATE`
+          );
+          const vRow = await tx.voucher.findUniqueOrThrow({ where: { id: vLookup.id } });
+          if (vRow.isUsed) {
+            return { kind: 'voucher_invalid' as const, reason: 'used' as const };
+          }
+          if (vRow.expiresAt.getTime() <= now.getTime()) {
+            return { kind: 'voucher_invalid' as const, reason: 'expired' as const };
+          }
+          discountAmount = Math.min(vRow.amount, subtotalAmount);
+          redeemedVoucherId = vRow.id;
+        }
+
+        const totalAmount = Math.max(0, subtotalAmount - discountAmount);
 
         // Generate unique order number
         let orderNumber = '';
@@ -430,13 +508,17 @@ const orderRoutes: FastifyPluginAsync = async (fastify) => {
 
         const addressSnapshot = toAddressSnapshot(address);
 
-        // Create order with persisted requestFingerprint
+        // Create order with persisted requestFingerprint, paymentMethod & voucher snapshot
         const order = await tx.order.create({
           data: {
             userId,
             orderNumber,
             status: 'PENDING',
             paymentStatus: 'PENDING',
+            paymentMethod,
+            subtotalAmount,
+            discountAmount,
+            appliedVoucherCode: redeemedVoucherId ? normalizedVoucherCode ?? null : null,
             totalAmount,
             currency: 'INR',
             addressSnapshot: addressSnapshot as unknown as Prisma.InputJsonValue,
@@ -444,6 +526,38 @@ const orderRoutes: FastifyPluginAsync = async (fastify) => {
             requestFingerprint: fingerprint,
           },
         });
+
+        // Mark redeemed voucher used atomically
+        if (redeemedVoucherId) {
+          await tx.voucher.update({
+            where: { id: redeemedVoucherId },
+            data: { isUsed: true, usedAt: now, usedOrderId: order.id },
+          });
+        }
+
+        // Automatically generate a 7% reward voucher for the customer's next shopping order
+        let issuedVoucher = null;
+        const rewardAmount = Math.floor(subtotalAmount * VOUCHER_RATE);
+        if (rewardAmount > 0) {
+          const voucherExpiry = new Date(now.getTime() + VOUCHER_TTL_DAYS * 24 * 60 * 60 * 1000);
+          for (let attempt = 0; attempt < 5; attempt++) {
+            const candidateCode = generateVoucherCode();
+            const exists = await tx.voucher.findUnique({ where: { code: candidateCode } });
+            if (!exists) {
+              issuedVoucher = await tx.voucher.create({
+                data: {
+                  code: candidateCode,
+                  userId,
+                  sourceOrderId: order.id,
+                  amount: rewardAmount,
+                  currency: 'INR',
+                  expiresAt: voucherExpiry,
+                },
+              });
+              break;
+            }
+          }
+        }
 
         // Create immutable order item snapshots
         const orderItems = await Promise.all(
@@ -488,8 +602,14 @@ const orderRoutes: FastifyPluginAsync = async (fastify) => {
           payload: {
             orderNumber: order.orderNumber,
             status: 'PENDING',
+            paymentMethod,
+            subtotalAmount,
+            discountAmount,
             totalAmount,
             currency: order.currency,
+            ...(issuedVoucher
+              ? { rewardVoucherCode: issuedVoucher.code, rewardVoucherAmount: issuedVoucher.amount }
+              : {}),
           },
         });
 
@@ -512,8 +632,25 @@ const orderRoutes: FastifyPluginAsync = async (fastify) => {
         // Clear cart items while keeping the Cart row intact so concurrent checkouts lock cleanly
         await tx.cartItem.deleteMany({ where: { cartId } });
 
-        return { kind: 'ok' as const, order, orderItems };
+        return { kind: 'ok' as const, order, orderItems, issuedVoucher };
       });
+
+      if (result.kind === 'voucher_invalid') {
+        const status = result.reason === 'not_found' ? 404 : 409;
+        const message =
+          result.reason === 'not_found'
+            ? 'Voucher not found for this account'
+            : result.reason === 'used'
+            ? 'This voucher has already been used'
+            : 'This voucher has expired';
+        return reply.status(status).send({
+          error: {
+            code: result.reason === 'not_found' ? ErrorCode.NOT_FOUND : ErrorCode.CONFLICT,
+            message,
+          },
+          requestId: request.id,
+        });
+      }
 
       if (result.kind === 'empty_cart') {
         return reply.status(400).send({
@@ -599,19 +736,26 @@ const orderRoutes: FastifyPluginAsync = async (fastify) => {
 
       if (result.kind === 'idempotent_replay') {
         const order = result.order;
-        const items = await db.orderItem.findMany({
-          where: { orderId: order.id },
-          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-        });
+        const [items, issuedVoucher] = await Promise.all([
+          db.orderItem.findMany({
+            where: { orderId: order.id },
+            orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+          }),
+          db.voucher.findUnique({ where: { sourceOrderId: order.id } }),
+        ]);
         return reply.send({
           order: serializeOrder(order),
           items: items.map(serializeOrderItem),
+          ...(issuedVoucher ? { issuedVoucher: serializeIssuedVoucher(issuedVoucher) } : {}),
         });
       }
 
       return reply.send({
         order: serializeOrder(result.order),
         items: result.orderItems.map(serializeOrderItem),
+        ...(result.issuedVoucher
+          ? { issuedVoucher: serializeIssuedVoucher(result.issuedVoucher) }
+          : {}),
       });
     }
   );
@@ -717,7 +861,6 @@ const orderRoutes: FastifyPluginAsync = async (fastify) => {
           required: ['orderId'],
         },
         response: {
-          200: jsonSchema(OrderResponseSchema),
           401: jsonSchema(ErrorResponseSchema),
           404: jsonSchema(ErrorResponseSchema),
         },
@@ -755,9 +898,14 @@ const orderRoutes: FastifyPluginAsync = async (fastify) => {
         });
       }
 
+      const issuedVoucher = await db.voucher.findUnique({
+        where: { sourceOrderId: order.id },
+      });
+
       return reply.send({
         order: serializeOrder(order),
         items: order.items.map(serializeOrderItem),
+        ...(issuedVoucher ? { issuedVoucher: serializeIssuedVoucher(issuedVoucher) } : {}),
       });
     }
   );

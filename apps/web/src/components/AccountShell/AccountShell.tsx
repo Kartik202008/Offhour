@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Heart, LogOut, MapPin, ShieldCheck, User } from 'lucide-react';
+import { Heart, LogOut, MapPin, Package, ShieldCheck, Ticket, User } from 'lucide-react';
 import { useAuth } from '@/components/AuthProvider/AuthProvider';
 import styles from './AccountShell.module.css';
 
@@ -75,6 +75,26 @@ export function AccountShell({ children }: AccountShellProps) {
               >
                 <User size={15} strokeWidth={1.35} aria-hidden="true" />
                 <span>Profile</span>
+              </Link>
+              <Link
+                href="/account/orders"
+                className={`${styles.navItem} ${
+                  pathname.startsWith('/account/orders') ? styles.navActive : ''
+                }`}
+                aria-current={pathname.startsWith('/account/orders') ? 'page' : undefined}
+              >
+                <Package size={15} strokeWidth={1.35} aria-hidden="true" />
+                <span>Orders</span>
+              </Link>
+              <Link
+                href="/account/vouchers"
+                className={`${styles.navItem} ${
+                  pathname.startsWith('/account/vouchers') ? styles.navActive : ''
+                }`}
+                aria-current={pathname.startsWith('/account/vouchers') ? 'page' : undefined}
+              >
+                <Ticket size={15} strokeWidth={1.35} aria-hidden="true" />
+                <span>Vouchers</span>
               </Link>
               <Link
                 href="/account/addresses"

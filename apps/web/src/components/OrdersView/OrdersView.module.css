@@ -1,0 +1,204 @@
+.header {
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--border-hairline);
+  margin-bottom: var(--space-6);
+}
+
+.title {
+  font-size: clamp(1.8rem, 3vw, 2.5rem);
+  font-weight: 300;
+  margin-top: var(--space-2);
+}
+
+.subtitle {
+  color: var(--ink-secondary);
+  font-size: var(--text-sm);
+  margin-top: var(--space-2);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.card {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  text-decoration: none;
+  color: inherit;
+}
+
+.card:hover {
+  border-color: var(--border-strong);
+}
+
+.orderNum {
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: 400;
+}
+
+.meta {
+  font-size: var(--text-xs);
+  color: var(--ink-muted);
+  margin-top: var(--space-1);
+}
+
+.right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.badge {
+  display: inline-block;
+  padding: 0.25rem 0.6rem;
+  font-size: var(--text-2xs);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-canvas);
+  color: var(--ink-secondary);
+}
+
+.badgeGood {
+  border-color: rgba(47, 92, 65, 0.3);
+  color: var(--status-in);
+  background: rgba(47, 92, 65, 0.06);
+}
+
+.badgeWarn {
+  border-color: rgba(143, 93, 36, 0.3);
+  color: var(--status-low);
+  background: rgba(143, 93, 36, 0.06);
+}
+
+.badgeBad {
+  border-color: rgba(124, 50, 50, 0.3);
+  color: var(--status-out);
+  background: rgba(124, 50, 50, 0.06);
+}
+
+.panel {
+  padding: var(--space-5);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  margin-bottom: var(--space-5);
+}
+
+.panelTitle {
+  font-size: var(--text-lg);
+  font-weight: 400;
+  margin-bottom: var(--space-3);
+}
+
+.itemRow {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--border-hairline);
+  font-size: var(--text-sm);
+}
+
+.itemRow:last-child {
+  border-bottom: none;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.primaryBtn {
+  padding: var(--space-3) var(--space-5);
+  background: var(--bg-ink);
+  color: var(--ink-inverse);
+  border: 1px solid var(--bg-ink);
+  font-size: var(--text-2xs);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.dangerBtn {
+  padding: var(--space-3) var(--space-5);
+  background: transparent;
+  color: var(--status-out);
+  border: 1px solid rgba(124, 50, 50, 0.45);
+  font-size: var(--text-2xs);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.secondaryBtn {
+  padding: var(--space-3) var(--space-4);
+  background: transparent;
+  color: var(--ink-primary);
+  border: 1px solid var(--border-strong);
+  font-size: var(--text-2xs);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.input {
+  width: 100%;
+  max-width: 28rem;
+  padding: var(--space-3);
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-canvas);
+  font-size: var(--text-sm);
+  color: var(--ink-primary);
+  margin-top: var(--space-2);
+}
+
+.alertError {
+  padding: var(--space-4);
+  border: 1px solid rgba(124, 50, 50, 0.3);
+  background: rgba(124, 50, 50, 0.05);
+  color: var(--status-out);
+  font-size: var(--text-sm);
+  margin-bottom: var(--space-4);
+}
+
+.alertOk {
+  padding: var(--space-4);
+  border: 1px solid rgba(47, 92, 65, 0.3);
+  background: rgba(47, 92, 65, 0.06);
+  color: var(--status-in);
+  font-size: var(--text-sm);
+  margin-bottom: var(--space-4);
+}
+
+.backLink {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-2xs);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-secondary);
+  text-decoration: none;
+  margin-bottom: var(--space-4);
+}
+
+.empty {
+  padding: var(--space-8);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  text-align: center;
+}

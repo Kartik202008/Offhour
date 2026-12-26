@@ -131,3 +131,22 @@ ol {
     transition-duration: 0.01ms !important;
   }
 }
+
+@media print {
+  header,
+  footer,
+  nav,
+  button,
+  a[href='/account/orders'] {
+    display: none !important;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  #main-content {
+    padding: 0 !important;
+  }
+}

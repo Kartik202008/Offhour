@@ -475,14 +475,20 @@ export function AdminOverviewView() {
               </div>
             </section>
 
-            {/* Honesty Scope Note & Navigation */}
+            {/* Operations Scope Note & Navigation */}
             <div className={styles.footerGrid}>
               <div className={styles.scopeNote}>
-                <span className="eyebrow">Endpoint Scope</span>
+                <span className="eyebrow">Operations Summary</span>
                 <p className={styles.scopeBody}>
-                  Revenue, orders, fulfillment, and Razorpay settlement metrics are intentionally
-                  omitted because those backend APIs are not implemented yet. Every figure on this
-                  screen originates from <code>GET /api/v1/admin/overview</code>.
+                  {overview.orders
+                    ? `Orders: ${overview.orders.total} total (${overview.orders.byStatus.PAYMENT_CONFIRMED} confirmed, ${overview.orders.byStatus.FULFILLED} fulfilled, ${overview.orders.byStatus.CANCELLED} cancelled). `
+                    : ''}
+                  {overview.reconciliations
+                    ? `Reconciliations: ${overview.reconciliations.open} open, ${overview.reconciliations.resolved} resolved. `
+                    : ''}
+                  {overview.refunds
+                    ? `Confirmed Refunds: ${overview.refunds.confirmedCount} (₹${(overview.refunds.confirmedTotalPaise / 100).toLocaleString('en-IN')}).`
+                    : ''}
                 </p>
               </div>
 

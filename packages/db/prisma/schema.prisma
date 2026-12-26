@@ -29,6 +29,11 @@ enum PaymentStatus {
   REFUNDED
 }
 
+enum PaymentMethod {
+  ONLINE
+  COD
+}
+
 enum RefundStatus {
   PENDING
   SUCCESS
@@ -95,6 +100,8 @@ model User {
   wishlistItems WishlistItem[]
   carts         Cart[]
   orders        Order[]
+  vouchers      Voucher[]
+  reviews       ProductReview[]
 }
 
 model Address {
@@ -175,12 +182,14 @@ model Product {
   name        String
   description String?
   price       Int             @default(0)
+  mrpPrice    Int?
   currency    String          @default("INR")
   categoryId  String
   category    Category        @relation(fields: [categoryId], references: [id])
   variants    ProductVariant[]
   images        ProductImage[]
   wishlistItems WishlistItem[]
+  reviews       ProductReview[]
   isActive      Boolean          @default(true)
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt
@@ -263,6 +272,10 @@ model Order {
   orderNumber        String   @unique
   status             OrderStatus @default(PENDING)
   paymentStatus      PaymentStatus @default(PENDING)
+  paymentMethod      PaymentMethod @default(ONLINE)
+  subtotalAmount     Int?
+  discountAmount     Int      @default(0)
+  appliedVoucherCode String?
   totalAmount        Int
   currency           String   @default("INR")
   addressSnapshot    Json
@@ -470,4 +483,59 @@ model NotificationOutbox {
   @@index([status, nextAttemptAt])
   @@index([orderId])
   @@index([type])
+}
+
+model Voucher {
+  id            String    @id @default(uuid())
+  code          String    @unique
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sourceOrderId String?   @unique
+  amount        Int
+  currency      String    @default("INR")
+  isUsed        Boolean   @default(false)
+  usedAt        DateTime?
+  usedOrderId   String?
+  expiresAt     DateTime
+  createdAt     DateTime  @default(now())
+
+  @@index([userId, isUsed])
+  @@index([code])
+}
+
+model ProductReview {
+  id                 String   @id @default(uuid())
+  productId          String
+  product            Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  userId             String
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rating             Int
+  title              String?
+  comment            String
+  isVerifiedPurchase Boolean  @default(false)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@unique([userId, productId])
+  @@index([productId, createdAt])
+  @@index([userId])
+}
+
+model NewsletterSubscriber {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+model ContactMessage {
+  id        String   @id @default(uuid())
+  name      String
+  email     String
+  subject   String
+  message   String
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
 }

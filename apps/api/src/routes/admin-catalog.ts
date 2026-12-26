@@ -77,6 +77,7 @@ function serializeProduct(p: {
   name: string;
   description: string | null;
   price: number;
+  mrpPrice: number | null;
   currency: string;
   categoryId: string;
   isActive: boolean;
@@ -89,6 +90,7 @@ function serializeProduct(p: {
     name: p.name,
     description: p.description,
     price: p.price,
+    mrpPrice: p.mrpPrice,
     currency: p.currency,
     categoryId: p.categoryId,
     isActive: p.isActive,
@@ -427,6 +429,16 @@ export const adminCatalogRoutes: FastifyPluginAsync = async (fastify) => {
         });
       }
 
+      if (input.mrpPrice !== undefined && input.mrpPrice !== null && input.mrpPrice < input.price) {
+        return reply.status(400).send({
+          error: {
+            code: ErrorCode.VALIDATION_ERROR,
+            message: 'MRP must be greater than or equal to the selling price',
+          },
+          requestId: request.id,
+        });
+      }
+
       try {
         const product = await db.product.create({
           data: {
@@ -434,6 +446,7 @@ export const adminCatalogRoutes: FastifyPluginAsync = async (fastify) => {
             name: input.name,
             description: input.description ?? null,
             price: input.price,
+            mrpPrice: input.mrpPrice ?? null,
             currency: input.currency.toUpperCase(),
             categoryId: input.categoryId,
             isActive: input.isActive,
@@ -496,6 +509,18 @@ export const adminCatalogRoutes: FastifyPluginAsync = async (fastify) => {
             requestId: request.id,
           });
         }
+      }
+
+      const effectivePrice = input.price ?? existing.price;
+      const effectiveMrp = input.mrpPrice !== undefined ? input.mrpPrice : existing.mrpPrice;
+      if (effectiveMrp !== null && effectiveMrp !== undefined && effectiveMrp < effectivePrice) {
+        return reply.status(400).send({
+          error: {
+            code: ErrorCode.VALIDATION_ERROR,
+            message: 'MRP must be greater than or equal to the selling price',
+          },
+          requestId: request.id,
+        });
       }
 
       try {

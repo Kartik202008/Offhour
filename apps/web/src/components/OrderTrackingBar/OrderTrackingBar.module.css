@@ -1,0 +1,183 @@
+.wrap {
+  padding: var(--space-5);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  margin-bottom: var(--space-5);
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin-bottom: var(--space-5);
+}
+
+.title {
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: 400;
+  color: var(--ink-primary);
+}
+
+.statusText {
+  font-size: var(--text-2xs);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--status-in);
+}
+
+.statusCancelled {
+  color: var(--status-out);
+}
+
+.trackContainer {
+  position: relative;
+  padding-top: 2.6rem;
+  padding-bottom: 0.5rem;
+}
+
+.rail {
+  position: relative;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--bg-stone);
+  overflow: visible;
+}
+
+.fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--bg-ink) 0%, var(--accent-brass) 100%);
+  transition: width 680ms var(--ease-atelier);
+}
+
+.truckMarker {
+  position: absolute;
+  top: -2.25rem;
+  transform: translateX(-50%);
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  transition: left 680ms var(--ease-atelier);
+  pointer-events: none;
+}
+
+.truckBubble {
+  width: 2.15rem;
+  height: 2.15rem;
+  border-radius: 999px;
+  background: var(--bg-ink);
+  color: var(--ink-inverse);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 12px rgba(20, 18, 16, 0.18);
+  animation: truckDrive 1.8s ease-in-out infinite;
+}
+
+.truckDelivered {
+  background: var(--status-in);
+  animation: none;
+}
+
+.truckPointer {
+  width: 0;
+  height: 0;
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-top: 6px solid var(--bg-ink);
+}
+
+.truckPointerDelivered {
+  border-top-color: var(--status-in);
+}
+
+@keyframes truckDrive {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+.steps {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.step {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: center;
+}
+
+.stepLabel {
+  font-size: var(--text-2xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.stepActive {
+  color: var(--ink-primary);
+  font-weight: 600;
+}
+
+.stepDone {
+  color: var(--status-in);
+  font-weight: 500;
+}
+
+.stepDate {
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+}
+
+.metaBar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border-hairline);
+  font-size: var(--text-xs);
+  color: var(--ink-secondary);
+}
+
+.cancelledBanner {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid rgba(124, 50, 50, 0.3);
+  background: rgba(124, 50, 50, 0.05);
+  color: var(--status-out);
+  font-size: var(--text-sm);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fill,
+  .truckMarker {
+    transition: none;
+  }
+  .truckBubble {
+    animation: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .steps {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .stepLabel {
+    font-size: 0.65rem;
+    letter-spacing: 0.03em;
+  }
+}

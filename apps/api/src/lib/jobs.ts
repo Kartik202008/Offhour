@@ -467,6 +467,7 @@ export interface JobRunnerOptions {
   razorpayClient?: RazorpayClient;
   logger?: JobLogger;
   workerId?: string;
+  unrefTimers?: boolean;
 }
 
 /**
@@ -481,6 +482,7 @@ export class JobRunner {
   private readonly razorpayClient?: RazorpayClient;
   private readonly logger: JobLogger;
   private readonly workerId: string;
+  private readonly unrefTimers: boolean;
 
   private started = false;
   private timers: NodeJS.Timeout[] = [];
@@ -492,6 +494,7 @@ export class JobRunner {
     this.razorpayClient = options.razorpayClient;
     this.logger = options.logger ?? defaultLogger;
     this.workerId = options.workerId ?? `offhour-worker-${crypto.randomUUID().slice(0, 8)}`;
+    this.unrefTimers = options.unrefTimers ?? true;
   }
 
   isRunning(): boolean {
@@ -524,7 +527,9 @@ export class JobRunner {
     };
 
     const timer = setInterval(tick, intervalMs);
-    timer.unref?.();
+    if (this.unrefTimers) {
+      timer.unref?.();
+    }
     this.timers.push(timer);
   }
 

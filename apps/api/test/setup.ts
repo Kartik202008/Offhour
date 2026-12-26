@@ -59,6 +59,7 @@ export async function cleanupTestDb() {
   await prisma.order.deleteMany();
   await prisma.cartItem.deleteMany();
   await prisma.cart.deleteMany();
+  await prisma.voucher.deleteMany();
   await prisma.user.deleteMany();
   await prisma.notificationOutbox.deleteMany();
   await prisma.inventoryAdjustment.deleteMany();

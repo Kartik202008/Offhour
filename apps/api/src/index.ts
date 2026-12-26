@@ -22,6 +22,8 @@ import { webhookRoutes } from './routes/webhooks.js';
 import { adminRefundRoutes } from './routes/refunds.js';
 import { adminOrderRoutes } from './routes/admin-orders.js';
 import { adminCatalogRoutes } from './routes/admin-catalog.js';
+import { voucherRoutes } from './routes/vouchers.js';
+import { engagementRoutes } from './routes/engagement.js';
 import type { RazorpayClient } from './lib/razorpay.js';
 
 export interface RateLimitOverrides {
@@ -183,6 +185,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   void app.register(wishlistRoutes, { prefix: '/api/v1/wishlist' });
   void app.register(cartRoutes, { prefix: '/api/v1/cart' });
   void app.register(orderRoutes, { prefix: '/api/v1/orders' });
+  void app.register(voucherRoutes, { prefix: '/api/v1/vouchers' });
+  void app.register(engagementRoutes, { prefix: '/api/v1' });
   void app.register(paymentRoutes, {
     prefix: '/api/v1',
     razorpayClient: options.razorpayClient,

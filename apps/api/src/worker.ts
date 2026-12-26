@@ -21,6 +21,7 @@ async function main(): Promise<void> {
   const runner = new JobRunner({
     notificationProvider: new NoopNotificationProvider(),
     razorpayClient: createRazorpayClientIfConfigured(),
+    unrefTimers: false,
   });
 
   let shuttingDown = false;

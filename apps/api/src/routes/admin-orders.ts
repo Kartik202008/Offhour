@@ -33,6 +33,10 @@ function serializeOrderRow(order: {
   orderNumber: string;
   status: string;
   paymentStatus: string;
+  paymentMethod?: string;
+  subtotalAmount?: number | null;
+  discountAmount?: number;
+  appliedVoucherCode?: string | null;
   totalAmount: number;
   currency: string;
   addressSnapshot: unknown;
@@ -53,6 +57,10 @@ function serializeOrderRow(order: {
     orderNumber: order.orderNumber,
     status: order.status,
     paymentStatus: order.paymentStatus,
+    paymentMethod: order.paymentMethod ?? 'ONLINE',
+    subtotalAmount: order.subtotalAmount ?? order.totalAmount,
+    discountAmount: order.discountAmount ?? 0,
+    appliedVoucherCode: order.appliedVoucherCode ?? null,
     totalAmount: order.totalAmount,
     currency: order.currency,
     addressSnapshot: order.addressSnapshot,
@@ -343,7 +351,12 @@ export const adminOrderRoutes: FastifyPluginAsync = async (fastify) => {
           }
 
           const order = await tx.order.findUniqueOrThrow({ where: { id: orderId } });
-          if (order.status !== 'PAYMENT_CONFIRMED' && order.status !== 'FULFILLED') {
+          const canFulfillCod = order.paymentMethod === 'COD' && order.status === 'PENDING';
+          if (
+            order.status !== 'PAYMENT_CONFIRMED' &&
+            order.status !== 'FULFILLED' &&
+            !canFulfillCod
+          ) {
             return { kind: 'invalid_status' as const, status: order.status };
           }
 

@@ -133,6 +133,7 @@ const productRoutes: FastifyPluginAsync = async (fastify) => {
             slug: true,
             name: true,
             price: true,
+            mrpPrice: true,
             currency: true,
             categoryId: true,
             isActive: true,

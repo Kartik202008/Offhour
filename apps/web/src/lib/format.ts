@@ -14,6 +14,17 @@ export function formatMoney(amountMinor: number, currency = 'INR'): string {
   }
 }
 
+export function computeDiscountPercent(
+  sellingPricePaise: number,
+  mrpPricePaise?: number | null
+): number | null {
+  if (!mrpPricePaise || mrpPricePaise <= sellingPricePaise || mrpPricePaise <= 0) {
+    return null;
+  }
+  const pct = Math.round(((mrpPricePaise - sellingPricePaise) / mrpPricePaise) * 100);
+  return pct > 0 ? pct : null;
+}
+
 export function getTotalStock(variants: Variant[]): number {
   return variants.reduce((sum, v) => sum + v.stock, 0);
 }

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ArrowUpRight, X } from 'lucide-react';
 import type { Category, ProductDetail } from '@offhour/shared';
 import {
+  computeDiscountPercent,
   formatMoney,
   getStockStatus,
   humanizeCategory,
@@ -21,6 +22,7 @@ import {
   pickDefaultVariantForColor,
 } from '@/lib/variant-selection';
 import { WishlistButton } from '@/components/WishlistButton/WishlistButton';
+import { AddToBagButton } from '@/components/AddToBagButton/AddToBagButton';
 import styles from './GarmentDetailDrawer.module.css';
 
 interface GarmentDetailDrawerProps {
@@ -129,6 +131,8 @@ export function GarmentDetailDrawer({
 
   const editorialImg = resolveProductEditorialImage(product);
   const displayPrice = product.price + (activeVariant?.priceAdj ?? 0);
+  const displayMrp = product.mrpPrice ? product.mrpPrice + (activeVariant?.priceAdj ?? 0) : null;
+  const discountPct = computeDiscountPercent(displayPrice, displayMrp);
   const stockInfo = getStockStatus(activeVariant?.stock ?? 0);
   const categoryLabel = category
     ? humanizeCategory(category.slug, category.name)
@@ -208,6 +212,17 @@ export function GarmentDetailDrawer({
               </h2>
               <p className={`${styles.price} tabular-nums`}>
                 {formatMoney(displayPrice, product.currency)}
+                {discountPct && displayMrp && (
+                  <>
+                    {' '}
+                    <s style={{ color: 'var(--ink-muted)', fontSize: '0.8em', marginLeft: 6 }}>
+                      {formatMoney(displayMrp, product.currency)}
+                    </s>{' '}
+                    <span style={{ color: 'var(--status-in)', fontSize: '0.75em', fontWeight: 600 }}>
+                      {discountPct}% OFF
+                    </span>
+                  </>
+                )}
               </p>
             </div>
 
@@ -293,6 +308,12 @@ export function GarmentDetailDrawer({
               </div>
             )}
 
+            <AddToBagButton
+              variantId={activeVariant?.id ?? null}
+              disabled={!activeVariant || activeVariant.stock <= 0}
+              returnTo={`/products/${product.slug}`}
+            />
+
             <WishlistButton
               productId={product.id}
               productName={product.name}
@@ -314,14 +335,6 @@ export function GarmentDetailDrawer({
                 <dd>{curated.careNote}</dd>
               </div>
             </dl>
-
-            <div className={styles.previewNotice}>
-              <p className={styles.previewTitle}>Ordering Opens in Phase 3</p>
-              <p className={styles.previewCopy}>
-                Live catalog, stock, accounts, and wishlist are active via the API. Bag,
-                ordering, and INR Razorpay checkout launch in Phase 3.
-              </p>
-            </div>
           </div>
         </div>
 

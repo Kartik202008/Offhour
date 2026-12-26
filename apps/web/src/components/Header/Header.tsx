@@ -6,6 +6,7 @@ import { Menu, X } from 'lucide-react';
 import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '@/components/AuthProvider/AuthProvider';
 import { useWishlist } from '@/components/WishlistProvider/WishlistProvider';
+import { useCart } from '@/components/CartProvider/CartProvider';
 import styles from './Header.module.css';
 
 const NAV_LINKS = [
@@ -19,6 +20,7 @@ export function Header() {
   const router = useRouter();
   const { user, isAuthenticated, isLoading, signOut } = useAuth();
   const { items: wishlistItems } = useWishlist();
+  const { itemCount: bagCount } = useCart();
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -121,6 +123,14 @@ export function Header() {
 
         <div className={styles.metaRight}>
           <Link
+            href="/cart"
+            className={`${styles.navLink} ${pathname === '/cart' ? styles.active : ''}`}
+            aria-current={pathname === '/cart' ? 'page' : undefined}
+          >
+            Bag{isAuthenticated && bagCount > 0 ? ` (${bagCount})` : ''}
+          </Link>
+
+          <Link
             href="/wishlist"
             className={`${styles.navLink} ${pathname === '/wishlist' ? styles.active : ''}`}
             aria-current={pathname === '/wishlist' ? 'page' : undefined}
@@ -167,6 +177,12 @@ export function Header() {
                   <p className={styles.accountEmail}>{user.email}</p>
                   <Link href="/account" className={styles.accountLinkRow}>
                     Profile &amp; Account
+                  </Link>
+                  <Link href="/account/orders" className={styles.accountLinkRow}>
+                    Orders &amp; Tracking
+                  </Link>
+                  <Link href="/account/vouchers" className={styles.accountLinkRow}>
+                    Reward Vouchers
                   </Link>
                   <Link href="/account/addresses" className={styles.accountLinkRow}>
                     Saved Addresses
@@ -224,6 +240,9 @@ export function Header() {
               {item.label}
             </Link>
           ))}
+          <Link href="/cart" className={styles.mobileLink}>
+            Bag{isAuthenticated && bagCount > 0 ? ` (${bagCount})` : ''}
+          </Link>
           <Link href="/wishlist" className={styles.mobileLink}>
             Wishlist{isAuthenticated && wishlistItems.length > 0 ? ` (${wishlistItems.length})` : ''}
           </Link>
@@ -238,6 +257,9 @@ export function Header() {
                 <div className={styles.mobileAccountLinks}>
                   <Link href="/account" className={styles.accountLinkRow}>
                     Profile
+                  </Link>
+                  <Link href="/account/orders" className={styles.accountLinkRow}>
+                    Orders
                   </Link>
                   <Link href="/account/addresses" className={styles.accountLinkRow}>
                     Saved Addresses

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type { Category, Image, ProductListItem, Variant } from '@offhour/shared';
-import { formatMoney, getTotalStock, humanizeCategory } from '@/lib/format';
+import { formatMoney, computeDiscountPercent, getTotalStock, humanizeCategory } from '@/lib/format';
 import { getCuratedMedia, resolveProductEditorialImage } from '@/lib/imagery';
 import { WishlistButton } from '@/components/WishlistButton/WishlistButton';
 import styles from './ProductCard.module.css';
@@ -87,6 +87,17 @@ export function ProductCard({
           <h3 className={styles.title}>{product.name}</h3>
           <span className={`${styles.price} tabular-nums`}>
             {formatMoney(product.price, product.currency)}
+            {computeDiscountPercent(product.price, product.mrpPrice) && product.mrpPrice && (
+              <>
+                {' '}
+                <s style={{ color: 'var(--ink-muted)', fontSize: '0.82em', marginLeft: 4 }}>
+                  {formatMoney(product.mrpPrice, product.currency)}
+                </s>{' '}
+                <span style={{ color: 'var(--status-in)', fontSize: '0.78em', fontWeight: 600 }}>
+                  {computeDiscountPercent(product.price, product.mrpPrice)}% OFF
+                </span>
+              </>
+            )}
           </span>
         </div>
 

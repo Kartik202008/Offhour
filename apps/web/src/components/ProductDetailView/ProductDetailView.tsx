@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, ChevronDown } from 'lucide-react';
 import type { Category, ProductDetail, ProductListItem } from '@offhour/shared';
-import { formatMoney, getStockStatus, humanizeCategory } from '@/lib/format';
+import { computeDiscountPercent, formatMoney, getStockStatus, humanizeCategory } from '@/lib/format';
 import {
   getCuratedMedia,
   resolveColorSwatch,
@@ -18,6 +18,9 @@ import {
 } from '@/lib/variant-selection';
 import { ProductCard } from '@/components/ProductCard/ProductCard';
 import { WishlistButton } from '@/components/WishlistButton/WishlistButton';
+import { AddToBagButton } from '@/components/AddToBagButton/AddToBagButton';
+import { PincodeChecker, SizeGuideButton } from './ProductExtras';
+import { ProductReviewsSection } from './ProductReviewsSection';
 import styles from './ProductDetailView.module.css';
 
 interface ProductDetailViewProps {
@@ -78,6 +81,8 @@ export function ProductDetailView({
   }, [categories]);
 
   const unitPrice = product.price + (activeVariant?.priceAdj ?? 0);
+  const mrpDisplay = product.mrpPrice ? product.mrpPrice + (activeVariant?.priceAdj ?? 0) : null;
+  const discountPct = computeDiscountPercent(unitPrice, mrpDisplay);
   const stockInfo = getStockStatus(activeVariant?.stock ?? 0);
   const categoryLabel = category ? humanizeCategory(category.slug, category.name) : 'Archive';
 
@@ -150,6 +155,25 @@ export function ProductDetailView({
                 <h1 className={`display-heading ${styles.title}`}>{product.name}</h1>
                 <p className={`${styles.price} tabular-nums`}>
                   {formatMoney(unitPrice, product.currency)}
+                  {discountPct && mrpDisplay && (
+                    <>
+                      {' '}
+                      <s style={{ color: 'var(--ink-muted)', fontSize: '0.78em', marginLeft: 8 }}>
+                        {formatMoney(mrpDisplay, product.currency)}
+                      </s>{' '}
+                      <span
+                        style={{
+                          color: 'var(--status-in)',
+                          fontSize: '0.72em',
+                          fontWeight: 600,
+                          letterSpacing: '0.06em',
+                          marginLeft: 6,
+                        }}
+                      >
+                        {discountPct}% OFF
+                      </span>
+                    </>
+                  )}
                 </p>
               </div>
 
@@ -194,11 +218,14 @@ export function ProductDetailView({
                 <div className={styles.block}>
                   <div className={styles.labelRow}>
                     <span className={styles.label}>Size</span>
-                    {activeVariant && (
-                      <span className={`${styles.sku} tabular-nums`}>
-                        SKU {activeVariant.sku}
-                      </span>
-                    )}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
+                      <SizeGuideButton categorySlug={category?.slug} />
+                      {activeVariant && (
+                        <span className={`${styles.sku} tabular-nums`}>
+                          SKU {activeVariant.sku}
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   <div className={styles.sizeRow} role="radiogroup" aria-label="Choose size">
@@ -231,6 +258,12 @@ export function ProductDetailView({
                 </div>
               )}
 
+              <AddToBagButton
+                variantId={activeVariant?.id ?? null}
+                disabled={!activeVariant || activeVariant.stock <= 0}
+                returnTo={`/products/${product.slug}`}
+              />
+
               <div className={styles.wishlistRow}>
                 <WishlistButton
                   productId={product.id}
@@ -240,14 +273,15 @@ export function ProductDetailView({
                 />
               </div>
 
+              <PincodeChecker />
+
               <div className={styles.archiveNotice}>
                 <span className={styles.archiveNoticeTitle}>
-                  Ordering Opens in Phase 3
+                  COD &amp; 7% Reward Voucher
                 </span>
                 <p className={styles.archiveNoticeCopy}>
-                  Live product records, SKUs, stock, accounts, and wishlist are active via the
-                  OFFHOUR API. Cart, orders, and verified INR Razorpay checkout launch in
-                  Phase 3.
+                  Pay via Cash on Delivery or secure online checkout. Earn a 7% single-use reward
+                  voucher automatically on eligible orders.
                 </p>
                 <Link href="/" className={styles.railReturnLink}>
                   Return to Interactive Garment Rail
@@ -286,6 +320,8 @@ export function ProductDetailView({
             </div>
           </div>
         </div>
+
+        <ProductReviewsSection slug={product.slug} />
 
         {relatedProducts.length > 0 && (
           <section className={styles.related} aria-labelledby="related-heading">
