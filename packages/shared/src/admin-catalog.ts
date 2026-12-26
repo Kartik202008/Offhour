@@ -1,0 +1,123 @@
+import { z } from 'zod';
+
+const SlugSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(120)
+  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Slug must be lowercase alphanumeric with hyphens');
+
+export const AdminCategoryCreateSchema = z.object({
+  slug: SlugSchema,
+  name: z.string().trim().min(1).max(120),
+});
+export type AdminCategoryCreate = z.infer<typeof AdminCategoryCreateSchema>;
+
+export const AdminCategoryUpdateSchema = z
+  .object({
+    slug: SlugSchema.optional(),
+    name: z.string().trim().min(1).max(120).optional(),
+  })
+  .refine((d) => d.slug !== undefined || d.name !== undefined, {
+    message: 'At least one field must be provided',
+  });
+export type AdminCategoryUpdate = z.infer<typeof AdminCategoryUpdateSchema>;
+
+export const AdminProductCreateSchema = z.object({
+  slug: SlugSchema,
+  name: z.string().trim().min(1).max(200),
+  description: z.string().trim().max(5000).nullable().optional(),
+  price: z.number().int().nonnegative('Price must be a non-negative integer in paise'),
+  currency: z.string().trim().length(3).default('INR'),
+  categoryId: z.string().uuid(),
+  isActive: z.boolean().default(true),
+});
+export type AdminProductCreate = z.infer<typeof AdminProductCreateSchema>;
+
+export const AdminProductUpdateSchema = z
+  .object({
+    slug: SlugSchema.optional(),
+    name: z.string().trim().min(1).max(200).optional(),
+    description: z.string().trim().max(5000).nullable().optional(),
+    price: z.number().int().nonnegative('Price must be a non-negative integer in paise').optional(),
+    currency: z.string().trim().length(3).optional(),
+    categoryId: z.string().uuid().optional(),
+    isActive: z.boolean().optional(),
+  })
+  .refine((d) => Object.keys(d).length > 0, {
+    message: 'At least one field must be provided',
+  });
+export type AdminProductUpdate = z.infer<typeof AdminProductUpdateSchema>;
+
+export const AdminProductQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  search: z.string().trim().max(200).optional(),
+  categoryId: z.string().uuid().optional(),
+  isActive: z
+    .preprocess((val) => {
+      if (val === undefined || val === '') return undefined;
+      if (val === 'true' || val === true) return true;
+      if (val === 'false' || val === false) return false;
+      return val;
+    }, z.boolean().optional()),
+});
+export type AdminProductQuery = z.infer<typeof AdminProductQuerySchema>;
+
+export const AdminVariantCreateSchema = z.object({
+  sku: z.string().trim().min(1).max(120),
+  size: z.string().trim().min(1).max(40),
+  color: z.string().trim().min(1).max(60),
+  stock: z.number().int().nonnegative().default(0),
+  priceAdj: z.number().int().default(0),
+  isActive: z.boolean().default(true),
+});
+export type AdminVariantCreate = z.infer<typeof AdminVariantCreateSchema>;
+
+export const AdminVariantUpdateSchema = z
+  .object({
+    sku: z.string().trim().min(1).max(120).optional(),
+    size: z.string().trim().min(1).max(40).optional(),
+    color: z.string().trim().min(1).max(60).optional(),
+    priceAdj: z.number().int().optional(),
+    isActive: z.boolean().optional(),
+  })
+  .refine((d) => Object.keys(d).length > 0, {
+    message: 'At least one field must be provided',
+  });
+export type AdminVariantUpdate = z.infer<typeof AdminVariantUpdateSchema>;
+
+export const InventoryAdjustmentReasonSchema = z.enum([
+  'MANUAL_ADJUSTMENT',
+  'RESTOCK_REFUND',
+  'DAMAGE',
+  'RETURN',
+  'INITIAL_STOCK',
+]);
+export type InventoryAdjustmentReason = z.infer<typeof InventoryAdjustmentReasonSchema>;
+
+export const InventoryAdjustmentSchema = z.object({
+  id: z.string().uuid(),
+  variantId: z.string().uuid(),
+  actorId: z.string().nullable().optional(),
+  delta: z.number().int(),
+  previousStock: z.number().int().nonnegative(),
+  newStock: z.number().int().nonnegative(),
+  reason: InventoryAdjustmentReasonSchema,
+  note: z.string().nullable().optional(),
+  refundId: z.string().nullable().optional(),
+  createdAt: z.string().datetime(),
+});
+export type InventoryAdjustment = z.infer<typeof InventoryAdjustmentSchema>;
+
+export const AdminStockAdjustmentInputSchema = z.object({
+  delta: z.number().int().refine((v) => v !== 0, 'delta must be non-zero'),
+  reason: InventoryAdjustmentReasonSchema.default('MANUAL_ADJUSTMENT'),
+  note: z.string().trim().max(500).optional(),
+});
+export type AdminStockAdjustmentInput = z.infer<typeof AdminStockAdjustmentInputSchema>;
+
+export const AdminRestockRefundInputSchema = z.object({
+  note: z.string().trim().max(500).optional(),
+});
+export type AdminRestockRefundInput = z.infer<typeof AdminRestockRefundInputSchema>;

@@ -251,7 +251,7 @@ const cartRoutes: FastifyPluginAsync = async (fastify) => {
           return { kind: 'not_found' as const };
         }
 
-        if (!variant.product.isActive) {
+        if (!variant.product.isActive || !variant.isActive) {
           return { kind: 'inactive_product' as const };
         }
 
@@ -434,7 +434,7 @@ const cartRoutes: FastifyPluginAsync = async (fastify) => {
           return { kind: 'variant_not_found' as const };
         }
 
-        if (!variant.product.isActive) {
+        if (!variant.product.isActive || !variant.isActive) {
           return { kind: 'inactive_product' as const };
         }
 

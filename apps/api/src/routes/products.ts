@@ -99,16 +99,19 @@ const productRoutes: FastifyPluginAsync = async (fastify) => {
       }
 
       if (query.inStock === true) {
+        variantMatch.isActive = true;
         variantMatch.stock = { gt: 0 };
         andClauses.push({ variants: { some: variantMatch } });
       } else if (query.inStock === false) {
         if (Object.keys(variantMatch).length > 0) {
+          variantMatch.isActive = true;
           andClauses.push({ variants: { some: variantMatch } });
         }
         andClauses.push({
-          NOT: { variants: { some: { stock: { gt: 0 } } } },
+          NOT: { variants: { some: { isActive: true, stock: { gt: 0 } } } },
         });
       } else if (Object.keys(variantMatch).length > 0) {
+        variantMatch.isActive = true;
         andClauses.push({ variants: { some: variantMatch } });
       }
 
@@ -174,6 +177,7 @@ const productRoutes: FastifyPluginAsync = async (fastify) => {
         include: {
           category: { select: { id: true, slug: true, name: true } },
           variants: {
+            where: { isActive: true },
             orderBy: [{ color: 'asc' }, { size: 'asc' }, { sku: 'asc' }],
           },
           images: {

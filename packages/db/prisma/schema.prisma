@@ -60,6 +60,14 @@ enum OrderEventActorType {
   WEBHOOK
 }
 
+enum InventoryAdjustmentReason {
+  MANUAL_ADJUSTMENT
+  RESTOCK_REFUND
+  DAMAGE
+  RETURN
+  INITIAL_STOCK
+}
+
 model User {
   id            String    @id @default(uuid())
   email         String    @unique
@@ -168,20 +176,22 @@ model Product {
 }
 
 model ProductVariant {
-  id          String    @id @default(uuid())
-  sku         String    @unique
-  size        String
-  color       String
-  stock       Int       @default(0)
-  priceAdj    Int       @default(0)
-  productId   String
-  product     Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
-  images      ProductImage[]
-  cartItems      CartItem[]
+  id                    String                 @id @default(uuid())
+  sku                   String                 @unique
+  size                  String
+  color                 String
+  stock                 Int                    @default(0)
+  priceAdj              Int                    @default(0)
+  isActive              Boolean                @default(true)
+  productId             String
+  product               Product                @relation(fields: [productId], references: [id], onDelete: Cascade)
+  images                ProductImage[]
+  cartItems             CartItem[]
   inventoryReservations InventoryReservation[]
-  orderItems     OrderItem[]
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  orderItems            OrderItem[]
+  inventoryAdjustments  InventoryAdjustment[]
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
 }
 
 model ProductImage {
@@ -407,4 +417,22 @@ model OrderEvent {
 
   @@index([orderId, createdAt])
   @@index([eventType])
+}
+
+model InventoryAdjustment {
+  id            String                    @id @default(uuid())
+  variantId     String
+  variant       ProductVariant            @relation(fields: [variantId], references: [id], onDelete: Restrict)
+  actorId       String?
+  delta         Int
+  previousStock Int
+  newStock      Int
+  reason        InventoryAdjustmentReason
+  note          String?
+  refundId      String?
+  createdAt     DateTime                  @default(now())
+
+  @@unique([refundId, variantId])
+  @@index([variantId, createdAt])
+  @@index([refundId])
 }

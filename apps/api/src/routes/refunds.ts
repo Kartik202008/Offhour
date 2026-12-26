@@ -3,6 +3,7 @@ import { FastifyPluginAsync } from 'fastify';
 import { Prisma } from '@prisma/client';
 import { z, ZodError } from 'zod';
 import {
+  AdminRestockRefundInputSchema,
   ErrorCode,
   ErrorResponseSchema,
   PaymentReconciliationQuerySchema,
@@ -758,6 +759,205 @@ export const adminRefundRoutes: FastifyPluginAsync<RefundRoutesOptions> = async 
           resolvedAt: r.resolvedAt ? r.resolvedAt.toISOString() : undefined,
           createdAt: r.createdAt.toISOString(),
         },
+      });
+    }
+  );
+
+  /**
+   * POST /api/v1/admin/refunds/:refundId/restock
+   * Explicitly and idempotently restocks consumed inventory for a confirmed (SUCCESS) refund.
+   * Never restocks unpaid/cancelled orders whose stock was never decremented.
+   */
+  fastify.post(
+    '/refunds/:refundId/restock',
+    {
+      preHandler: [requireRole('ADMIN')],
+      schema: {
+        params: {
+          type: 'object',
+          properties: { refundId: { type: 'string' } },
+          required: ['refundId'],
+        },
+        response: {
+          400: jsonSchema(ErrorResponseSchema),
+          401: jsonSchema(ErrorResponseSchema),
+          403: jsonSchema(ErrorResponseSchema),
+          404: jsonSchema(ErrorResponseSchema),
+          409: jsonSchema(ErrorResponseSchema),
+        },
+      },
+    },
+    async (request, reply) => {
+      let refundId: string;
+      let note: string | undefined;
+      try {
+        refundId = z.string().uuid().parse((request.params as { refundId: string }).refundId);
+        if (request.body !== undefined && request.body !== null) {
+          note = AdminRestockRefundInputSchema.parse(request.body).note;
+        }
+      } catch (e) {
+        if (e instanceof ZodError) {
+          return reply.status(400).send({
+            error: {
+              code: ErrorCode.VALIDATION_ERROR,
+              message: 'Request validation failed',
+              details: { validation: e.flatten() },
+            },
+            requestId: request.id,
+          });
+        }
+        throw e;
+      }
+
+      const adminId = request.authUser!.id;
+      const result = await runRefundTx(async (tx) => {
+        // Unlocked discovery for global lock order:
+        // ProductVariant (asc) -> Order -> Payment -> Refund -> InventoryReservation
+        const lookup = await tx.refund.findUnique({
+          where: { id: refundId },
+          include: { payment: { select: { id: true, orderId: true } } },
+        });
+        if (!lookup) {
+          return { kind: 'not_found' as const };
+        }
+
+        const orderId = lookup.payment.orderId;
+        const consumedRows = await tx.inventoryReservation.findMany({
+          where: { orderId, status: 'CONSUMED' },
+          select: { variantId: true, quantity: true },
+        });
+        const variantIds = [...new Set(consumedRows.map((r) => r.variantId))].sort();
+
+        if (variantIds.length > 0) {
+          await tx.$queryRaw(
+            Prisma.sql`SELECT "id", "stock" FROM "ProductVariant" WHERE "id" IN (${Prisma.join(variantIds)}) ORDER BY "id" ASC FOR UPDATE`
+          );
+        }
+        await tx.$queryRaw(
+          Prisma.sql`SELECT "id" FROM "Order" WHERE "id" = ${orderId} FOR UPDATE`
+        );
+        await tx.$queryRaw(
+          Prisma.sql`SELECT "id" FROM "Payment" WHERE "id" = ${lookup.payment.id} FOR UPDATE`
+        );
+        await tx.$queryRaw(
+          Prisma.sql`SELECT "id" FROM "Refund" WHERE "id" = ${refundId} FOR UPDATE`
+        );
+
+        const refund = await tx.refund.findUniqueOrThrow({ where: { id: refundId } });
+        if (refund.status !== 'SUCCESS') {
+          return { kind: 'not_confirmed' as const, status: refund.status };
+        }
+
+        // Idempotency check: if already restocked for this refundId, replay cleanly
+        const existingAdjustments = await tx.inventoryAdjustment.findMany({
+          where: { refundId },
+          orderBy: [{ variantId: 'asc' }],
+        });
+        if (existingAdjustments.length > 0) {
+          return {
+            kind: 'ok' as const,
+            replayed: true,
+            adjustments: existingAdjustments,
+          };
+        }
+
+        if (consumedRows.length === 0) {
+          return { kind: 'nothing_to_restock' as const };
+        }
+
+        const qtyByVariant = new Map<string, number>();
+        for (const row of consumedRows) {
+          qtyByVariant.set(row.variantId, (qtyByVariant.get(row.variantId) ?? 0) + row.quantity);
+        }
+
+        const adjustments = [];
+        for (const vid of variantIds) {
+          const qty = qtyByVariant.get(vid)!;
+          const variant = await tx.productVariant.findUniqueOrThrow({ where: { id: vid } });
+          const updated = await tx.productVariant.update({
+            where: { id: vid },
+            data: { stock: { increment: qty } },
+          });
+          const adj = await tx.inventoryAdjustment.create({
+            data: {
+              variantId: vid,
+              actorId: adminId,
+              delta: qty,
+              previousStock: variant.stock,
+              newStock: updated.stock,
+              reason: 'RESTOCK_REFUND',
+              note: note ?? `Restocked from confirmed refund ${refundId}`,
+              refundId,
+            },
+          });
+          adjustments.push(adj);
+        }
+
+        const orderRow = await tx.order.findUniqueOrThrow({ where: { id: orderId } });
+        await tx.orderEvent.create({
+          data: {
+            orderId,
+            actorType: 'ADMIN',
+            actorId: adminId,
+            eventType: 'REFUND_RESTOCKED',
+            fromStatus: orderRow.status,
+            toStatus: orderRow.status,
+            reason: note ?? `Restocked from confirmed refund ${refundId}`,
+            metadata: {
+              refundId,
+              variantsRestocked: adjustments.map((a) => ({
+                variantId: a.variantId,
+                delta: a.delta,
+                newStock: a.newStock,
+              })),
+            },
+          },
+        });
+
+        return { kind: 'ok' as const, replayed: false, adjustments };
+      });
+
+      if (result.kind === 'not_found') {
+        return reply.status(404).send({
+          error: { code: ErrorCode.NOT_FOUND, message: 'Refund not found' },
+          requestId: request.id,
+        });
+      }
+
+      if (result.kind === 'not_confirmed') {
+        return reply.status(409).send({
+          error: {
+            code: ErrorCode.CONFLICT,
+            message: `Only confirmed (SUCCESS) refunds can be restocked (current: ${result.status})`,
+          },
+          requestId: request.id,
+        });
+      }
+
+      if (result.kind === 'nothing_to_restock') {
+        return reply.status(409).send({
+          error: {
+            code: ErrorCode.CONFLICT,
+            message: 'No consumed inventory reservations found for this refund order',
+          },
+          requestId: request.id,
+        });
+      }
+
+      return reply.status(200).send({
+        replayed: result.replayed,
+        adjustments: result.adjustments.map((a) => ({
+          id: a.id,
+          variantId: a.variantId,
+          actorId: a.actorId,
+          delta: a.delta,
+          previousStock: a.previousStock,
+          newStock: a.newStock,
+          reason: a.reason,
+          note: a.note,
+          refundId: a.refundId,
+          createdAt: a.createdAt.toISOString(),
+        })),
       });
     }
   );

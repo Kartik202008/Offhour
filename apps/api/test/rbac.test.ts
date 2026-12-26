@@ -152,7 +152,20 @@ describe('RBAC & Admin Overview (Subtask 4)', () => {
       outOfStockVariants: 2,
     });
     expect(body.generatedAt).toBeTruthy();
-    expect(body.orders).toBeUndefined();
+    expect(body.orders).toEqual({
+      total: 0,
+      byStatus: {
+        PENDING: 0,
+        RAZORPAY_FAILED: 0,
+        PAYMENT_PENDING: 0,
+        PAYMENT_CONFIRMED: 0,
+        CANCELLED: 0,
+        FULFILLED: 0,
+        REFUNDED: 0,
+      },
+    });
+    expect(body.reconciliations).toEqual({ open: 0, resolved: 0 });
+    expect(body.refunds).toEqual({ confirmedCount: 0, confirmedTotalPaise: 0 });
   });
 
   it('returns 401 when admin session is revoked in DB', async () => {

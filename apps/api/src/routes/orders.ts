@@ -389,7 +389,7 @@ const orderRoutes: FastifyPluginAsync = async (fastify) => {
           if (!variant) {
             return { kind: 'variant_not_found' as const, variantId: item.variantId };
           }
-          if (!variant.product.isActive) {
+          if (!variant.product.isActive || !variant.isActive) {
             return { kind: 'inactive_product' as const, variantId: item.variantId };
           }
           const reservedQuantity = reservedByVariant.get(item.variantId) ?? 0;

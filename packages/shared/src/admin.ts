@@ -14,6 +14,32 @@ export const AdminOverviewResponseSchema = z.object({
     variantsTotal: z.number().int().nonnegative(),
     outOfStockVariants: z.number().int().nonnegative(),
   }),
+  orders: z
+    .object({
+      total: z.number().int().nonnegative(),
+      byStatus: z.object({
+        PENDING: z.number().int().nonnegative(),
+        RAZORPAY_FAILED: z.number().int().nonnegative(),
+        PAYMENT_PENDING: z.number().int().nonnegative(),
+        PAYMENT_CONFIRMED: z.number().int().nonnegative(),
+        CANCELLED: z.number().int().nonnegative(),
+        FULFILLED: z.number().int().nonnegative(),
+        REFUNDED: z.number().int().nonnegative(),
+      }),
+    })
+    .optional(),
+  reconciliations: z
+    .object({
+      open: z.number().int().nonnegative(),
+      resolved: z.number().int().nonnegative(),
+    })
+    .optional(),
+  refunds: z
+    .object({
+      confirmedCount: z.number().int().nonnegative(),
+      confirmedTotalPaise: z.number().int().nonnegative(),
+    })
+    .optional(),
   generatedAt: z.string().datetime(),
 });
 

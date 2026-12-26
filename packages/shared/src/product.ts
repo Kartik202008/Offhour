@@ -10,6 +10,7 @@ export const VariantSchema = z.object({
   color: z.string(),
   stock: z.number().int(),
   priceAdj: z.number().int().describe('Adjustment over base price in minor units'),
+  isActive: z.boolean().default(true).optional(),
   productId: z.string().uuid(),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),
