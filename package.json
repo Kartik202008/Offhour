@@ -14,6 +14,7 @@
   "scripts": {
     "dev": "pnpm -r run dev --parallel",
     "build": "pnpm -r run build",
+    "cf:build": "pnpm --filter @offhour/web run cf:build",
     "test": "pnpm -r run test",
     "lint": "pnpm -r run lint",
     "typecheck": "pnpm -r run typecheck",

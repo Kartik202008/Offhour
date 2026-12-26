@@ -242,9 +242,18 @@ img {
 }
 
 .rail-hook-line {
-  width: 1px;
-  height: 18px;
-  background: var(--accent-brass);
+  width: 2px;
+  height: 10px;
+  background: linear-gradient(180deg, #8a7254 0%, #5c4b37 100%);
+  border-radius: 1px;
+  margin-bottom: -24px;
+  position: relative;
+  z-index: 4;
+}
+
+.rail-item.is-shoes-item .rail-hook-line {
+  visibility: hidden;
+  margin-bottom: 0;
 }
 
 .rail-garment-wrap {

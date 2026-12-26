@@ -1,0 +1,39 @@
+services:
+  - type: web
+    name: offhour-api
+    runtime: node
+    plan: free
+    buildCommand: pnpm install --frozen-lockfile && pnpm --filter @offhour/db exec prisma generate
+    startCommand: pnpm --filter @offhour/db exec prisma migrate deploy && pnpm --filter @offhour/api exec tsx src/index.ts
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: '10000'
+      - key: TRUST_PROXY
+        value: 'true'
+      - key: DATABASE_URL
+        sync: false
+      - key: API_URL
+        sync: false
+      - key: WEB_URL
+        sync: false
+      - key: BETTER_AUTH_URL
+        sync: false
+      - key: BETTER_AUTH_SECRET
+        generateValue: true
+
+  - type: worker
+    name: offhour-worker
+    runtime: node
+    plan: starter
+    buildCommand: pnpm install --frozen-lockfile && pnpm --filter @offhour/db exec prisma generate
+    startCommand: pnpm --filter @offhour/api exec tsx src/worker.ts
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: BETTER_AUTH_SECRET
+        sync: false

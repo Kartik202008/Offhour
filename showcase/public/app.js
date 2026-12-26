@@ -144,7 +144,7 @@ function renderRail() {
   for (const item of CATALOG) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `rail-item${item.slug === activeSlug ? ' is-active' : ''}`;
+    btn.className = `rail-item${item.slug === activeSlug ? ' is-active' : ''}${item.isShoes ? ' is-shoes-item' : ''}`;
     btn.setAttribute('aria-label', `${item.name} — click to inspect`);
     btn.innerHTML = `
       <span class="rail-hook-line" aria-hidden="true"></span>

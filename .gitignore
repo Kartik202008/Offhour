@@ -11,6 +11,9 @@ pnpm-debug.log*
 dist
 .next
 .out
+.open-next
+.wrangler
+showcase/dist
 build
 *.tsbuildinfo
 coverage
