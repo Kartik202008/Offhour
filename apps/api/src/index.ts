@@ -11,8 +11,18 @@ import { authBridgeRoutes, meRoutes } from './routes/auth.js';
 import { adminRoutes } from './routes/admin.js';
 import { addressRoutes } from './routes/addresses.js';
 import { wishlistRoutes } from './routes/wishlist.js';
+import { cartRoutes } from './routes/cart.js';
+import { orderRoutes } from './routes/orders.js';
+import { paymentRoutes } from './routes/payments.js';
+import { webhookRoutes } from './routes/webhooks.js';
+import { adminRefundRoutes } from './routes/refunds.js';
+import type { RazorpayClient } from './lib/razorpay.js';
 
-export function buildApp(): FastifyInstance {
+export interface BuildAppOptions {
+  razorpayClient?: RazorpayClient;
+}
+
+export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   validateEnv();
   const env = getEnv();
 
@@ -48,8 +58,22 @@ export function buildApp(): FastifyInstance {
   void app.register(authBridgeRoutes, { prefix: '/api/auth' });
   void app.register(meRoutes, { prefix: '/api/v1/me' });
   void app.register(adminRoutes, { prefix: '/api/v1/admin' });
+  void app.register(adminRefundRoutes, {
+    prefix: '/api/v1/admin',
+    razorpayClient: options.razorpayClient,
+  });
   void app.register(addressRoutes, { prefix: '/api/v1/addresses' });
   void app.register(wishlistRoutes, { prefix: '/api/v1/wishlist' });
+  void app.register(cartRoutes, { prefix: '/api/v1/cart' });
+  void app.register(orderRoutes, { prefix: '/api/v1/orders' });
+  void app.register(paymentRoutes, {
+    prefix: '/api/v1',
+    razorpayClient: options.razorpayClient,
+  });
+  void app.register(webhookRoutes, {
+    prefix: '/api/v1/webhooks',
+    razorpayClient: options.razorpayClient,
+  });
   void app.register(productRoutes, { prefix: '/api/v1/products' });
   void app.register(categoryRoutes, { prefix: '/api/v1/categories' });
 

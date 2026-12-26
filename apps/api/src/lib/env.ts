@@ -10,6 +10,10 @@ const EnvSchema = z
     WEB_URL: z.string().url().default('http://localhost:3000'),
     BETTER_AUTH_URL: z.string().url().optional(),
     BETTER_AUTH_SECRET: z.string().min(32).optional(),
+    RAZORPAY_MODE: z.enum(['test']).default('test'),
+    RAZORPAY_KEY_ID: z.string().min(1).optional(),
+    RAZORPAY_KEY_SECRET: z.string().min(1).optional(),
+    RAZORPAY_WEBHOOK_SECRET: z.string().min(1).optional(),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === 'production' && !data.BETTER_AUTH_SECRET) {
@@ -18,6 +22,23 @@ const EnvSchema = z
         path: ['BETTER_AUTH_SECRET'],
         message: 'BETTER_AUTH_SECRET (min 32 chars) is required in production',
       });
+    }
+
+    // Strictly reject live Razorpay keys in ALL environments during Phase 3A TEST MODE
+    if (data.RAZORPAY_KEY_ID) {
+      if (data.RAZORPAY_KEY_ID.startsWith('rzp_live_')) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['RAZORPAY_KEY_ID'],
+          message: 'Live Razorpay keys (rzp_live_*) are strictly forbidden in all environments',
+        });
+      } else if (!data.RAZORPAY_KEY_ID.startsWith('rzp_test_')) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['RAZORPAY_KEY_ID'],
+          message: 'RAZORPAY_KEY_ID must be a TEST MODE key starting with rzp_test_',
+        });
+      }
     }
   });
 

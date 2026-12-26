@@ -15,6 +15,12 @@
     "zod-to-json-schema": "^3.25.2"
   },
   "devDependencies": {
-    "typescript": "^5.7.3"
+    "typescript": "^5.7.3",
+    "vitest": "^2.1.8"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "lint": "eslint src test --ext .ts",
+    "typecheck": "tsc --noEmit"
   }
 }
