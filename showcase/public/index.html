@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>OFFHOUR — Quiet Luxury Fashion &amp; Garment Archive</title>
+    <meta
+      name="description"
+      content="Contemporary architectural apparel, footwear, and silk essentials from OFFHOUR. Static showcase of Archive 01 featuring the interactive garment rail."
+    />
+    <link rel="canonical" href="https://kartik202008.github.io/OFFHOUR/" />
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="en_IN" />
+    <meta property="og:site_name" content="OFFHOUR" />
+    <meta property="og:title" content="OFFHOUR — Quiet Luxury Fashion &amp; Garment Archive" />
+    <meta
+      property="og:description"
+      content="Explore Archive 01 on the interactive OFFHOUR garment rail."
+    />
+    <meta property="og:url" content="https://kartik202008.github.io/OFFHOUR/" />
+    <meta
+      property="og:image"
+      content="https://kartik202008.github.io/OFFHOUR/images/editorial/atelier-space.png"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;1,400&family=Inter:wght@300;400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+
+    <header class="header">
+      <div class="header-inner">
+        <nav class="nav-group" aria-label="Primary navigation">
+          <a href="#rail" class="nav-link active">Rail</a>
+          <a href="#collection" class="nav-link">Collection</a>
+          <a href="#atelier" class="nav-link">Atelier</a>
+        </nav>
+
+        <a href="#rail" class="wordmark" aria-label="OFFHOUR home">OFFHOUR</a>
+
+        <div class="nav-right">
+          <span class="showcase-pill" title="Read-only GitHub Pages showcase">Showcase</span>
+          <a
+            href="https://github.com/Kartik202008/OFFHOUR"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="nav-link"
+          >
+            Source
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main id="main-content">
+      <!-- Signature Interactive Garment Rail -->
+      <section id="rail" class="rail-hero" aria-label="Interactive OFFHOUR garment rail">
+        <div class="rail-backdrop" aria-hidden="true"></div>
+        <div class="rail-bar-wrap" aria-hidden="true">
+          <div class="rail-bar"></div>
+        </div>
+
+        <div class="rail-stage" id="rail-stage" role="list" aria-label="Garments on the rail"></div>
+
+        <div class="rail-caption">
+          <div class="rail-caption-left">
+            <span class="eyebrow" id="spotlight-code">OH — 01 · MENSWEAR</span>
+            <h1 class="display-title spotlight-title" id="spotlight-name">
+              Classic White Oxford Shirt
+            </h1>
+            <p class="spotlight-note" id="spotlight-note">
+              Relaxed architectural shoulder with crisp box-pleat back
+            </p>
+          </div>
+          <div class="rail-caption-right">
+            <span class="spotlight-price tabular-nums" id="spotlight-price">INR · Archive 01</span>
+            <button type="button" class="btn-primary" id="inspect-active-btn">
+              Inspect Garment
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Selected Edit / Collection Grid -->
+      <section id="collection" class="section">
+        <div class="container">
+          <div class="section-head">
+            <div>
+              <span class="eyebrow">Selected Edit · Archive 01</span>
+              <h2 class="display-title section-title">Five considered essentials</h2>
+            </div>
+
+            <div class="filter-bar" role="tablist" aria-label="Filter collection by category">
+              <button type="button" class="filter-btn active" data-filter="all" role="tab" aria-selected="true">
+                All
+              </button>
+              <button type="button" class="filter-btn" data-filter="mens" role="tab" aria-selected="false">
+                Menswear
+              </button>
+              <button type="button" class="filter-btn" data-filter="womens" role="tab" aria-selected="false">
+                Womenswear
+              </button>
+              <button type="button" class="filter-btn" data-filter="shoes" role="tab" aria-selected="false">
+                Footwear
+              </button>
+              <button type="button" class="filter-btn" data-filter="accessories" role="tab" aria-selected="false">
+                Objects &amp; Silk
+              </button>
+            </div>
+          </div>
+
+          <div class="product-grid" id="product-grid"></div>
+        </div>
+      </section>
+
+      <!-- Editorial Atelier Section -->
+      <section id="atelier" class="section atelier-section">
+        <div class="container atelier-grid">
+          <div class="atelier-image-wrap">
+            <img
+              src="./images/editorial/atelier-space.png"
+              alt="OFFHOUR studio interior with travertine surfaces and warm natural light"
+              class="atelier-img"
+              loading="lazy"
+            />
+          </div>
+
+          <div class="atelier-copy">
+            <span class="eyebrow">The Atelier</span>
+            <h2 class="display-title section-title">
+              Architectural calm for the unhurried hours.
+            </h2>
+            <p class="body-copy">
+              Each OFFHOUR garment is cut in restrained proportions from natural long-staple
+              cotton, cavalry twill, mulberry silk, and full-grain calfskin. No loud logos, no
+              seasonal clutter — only pieces designed to hang cleanly and age with quiet structure.
+            </p>
+            <div class="notice-card">
+              <span class="notice-title">Static GitHub Pages Showcase</span>
+              <p class="notice-text">
+                This public URL serves the static lookbook and interactive rail preview. The full
+                OFFHOUR application in this repository includes Next.js 15 App Router, Fastify API,
+                PostgreSQL, Better Auth, Cart, Wishlist, Cash on Delivery (COD), 7% reward vouchers,
+                verified reviews, Razorpay TEST checkout, and the Admin Console.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="container footer-inner">
+        <div class="footer-brand">
+          <span class="wordmark">OFFHOUR</span>
+          <p class="footer-note">
+            Quiet architectural garments made for the unhurried hours between commitments.
+            Currency: INR · Showcase Edition.
+          </p>
+        </div>
+
+        <div>
+          <h3 class="footer-heading">Archive</h3>
+          <ul class="footer-list">
+            <li><a href="#rail">Interactive Rail</a></li>
+            <li><a href="#collection">Collection</a></li>
+            <li><a href="#atelier">The Atelier</a></li>
+          </ul>
+        </div>
+
+        <div>
+          <h3 class="footer-heading">Full Platform</h3>
+          <ul class="footer-list">
+            <li>
+              <a
+                href="https://github.com/Kartik202008/OFFHOUR"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                GitHub Repository
+              </a>
+            </li>
+            <li><span>Next.js 15 + Fastify API</span></li>
+            <li><span>PostgreSQL + Prisma</span></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="container footer-bottom">
+        <span class="legal">© <span id="year">2026</span> OFFHOUR Studio</span>
+        <span class="legal">Static Showcase · /OFFHOUR/</span>
+      </div>
+    </footer>
+
+    <!-- Product Detail Drawer -->
+    <div class="drawer-backdrop" id="drawer-backdrop" hidden></div>
+    <aside
+      class="drawer"
+      id="product-drawer"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="drawer-title"
+      hidden
+    >
+      <div class="drawer-head">
+        <span class="eyebrow" id="drawer-eyebrow">OH — 01</span>
+        <button type="button" class="icon-btn" id="drawer-close" aria-label="Close product details">
+          &times;
+        </button>
+      </div>
+
+      <div class="drawer-body">
+        <div class="drawer-media">
+          <div class="drawer-frame" id="drawer-frame">
+            <img id="drawer-img" src="./images/editorial/oxford-shirt.png" alt="" />
+          </div>
+          <div class="media-toggle">
+            <button type="button" class="toggle-btn active" id="toggle-editorial">Editorial</button>
+            <button type="button" class="toggle-btn" id="toggle-cutout">On Hanger</button>
+          </div>
+        </div>
+
+        <h2 class="display-title drawer-title" id="drawer-title">Product</h2>
+        <p class="drawer-desc" id="drawer-desc"></p>
+
+        <div class="drawer-block">
+          <span class="label">Colorway</span>
+          <div class="swatch-line" id="drawer-color"></div>
+        </div>
+
+        <div class="drawer-block">
+          <div class="label-row">
+            <span class="label">Sizes</span>
+            <button type="button" class="text-link" id="open-size-guide">Size Guide</button>
+          </div>
+          <div class="size-row" id="drawer-sizes"></div>
+        </div>
+
+        <div class="accordion">
+          <details open>
+            <summary>Material &amp; Construction</summary>
+            <p id="drawer-material"></p>
+          </details>
+          <details>
+            <summary>Finishing &amp; Provenance</summary>
+            <p id="drawer-origin"></p>
+          </details>
+          <details>
+            <summary>Garment Care</summary>
+            <p id="drawer-care"></p>
+          </details>
+        </div>
+
+        <div class="drawer-footer-note">
+          Live stock reservation, Cash on Delivery, 7% reward vouchers, and Razorpay checkout are
+          enabled in the full-stack deployment.
+        </div>
+      </div>
+    </aside>
+
+    <!-- Size Guide Modal -->
+    <div class="modal-backdrop" id="size-modal" role="dialog" aria-modal="true" aria-labelledby="size-modal-title" hidden>
+      <div class="modal-card">
+        <div class="drawer-head">
+          <div>
+            <span class="eyebrow">Atelier Measurements</span>
+            <h2 id="size-modal-title" class="display-title modal-title">Apparel Size Guide</h2>
+          </div>
+          <button type="button" class="icon-btn" id="close-size-guide" aria-label="Close size guide">
+            &times;
+          </button>
+        </div>
+        <div class="table-wrap" id="size-table-wrap"></div>
+        <p class="footer-note">
+          Measured flat on the garment. Between sizes? Take the larger size for a relaxed OFFHOUR
+          drape.
+        </p>
+      </div>
+    </div>
+
+    <script src="./app.js" defer></script>
+  </body>
+</html>
