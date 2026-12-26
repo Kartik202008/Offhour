@@ -68,6 +68,17 @@ enum InventoryAdjustmentReason {
   INITIAL_STOCK
 }
 
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+enum NotificationChannel {
+  EMAIL
+  SMS
+}
+
 model User {
   id            String    @id @default(uuid())
   email         String    @unique
@@ -435,4 +446,28 @@ model InventoryAdjustment {
   @@unique([refundId, variantId])
   @@index([variantId, createdAt])
   @@index([refundId])
+}
+
+model NotificationOutbox {
+  id            String              @id @default(uuid())
+  dedupeKey     String              @unique
+  type          String
+  channel       NotificationChannel @default(EMAIL)
+  recipient     String
+  payload       Json
+  status        NotificationStatus  @default(PENDING)
+  retryCount    Int                 @default(0)
+  maxRetries    Int                 @default(5)
+  nextAttemptAt DateTime            @default(now())
+  sentAt        DateTime?
+  lastError     String?
+  lockedAt      DateTime?
+  lockedBy      String?
+  orderId       String?
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  @@index([status, nextAttemptAt])
+  @@index([orderId])
+  @@index([type])
 }

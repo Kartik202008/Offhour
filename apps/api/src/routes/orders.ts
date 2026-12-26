@@ -12,6 +12,7 @@ import {
 } from '@offhour/shared';
 import { db } from '../lib/db.js';
 import { requireAuth } from '../lib/guards.js';
+import { enqueueOrderNotification } from '../lib/notifications.js';
 
 const MAX_TX_RETRIES = 4;
 const RESERVATION_TTL_MINUTES = 15;
@@ -479,6 +480,18 @@ const orderRoutes: FastifyPluginAsync = async (fastify) => {
             },
           },
         });
+        await enqueueOrderNotification(tx, {
+          orderId: order.id,
+          userId,
+          type: 'ORDER_CREATED',
+          dedupeKey: `order_created:${order.id}`,
+          payload: {
+            orderNumber: order.orderNumber,
+            status: 'PENDING',
+            totalAmount,
+            currency: order.currency,
+          },
+        });
 
         // Create ACTIVE inventory reservations (TTL 15 min; physical stock untouched)
         const expiresAt = new Date(now.getTime() + RESERVATION_TTL_MINUTES * 60 * 1000);
@@ -877,6 +890,17 @@ const orderRoutes: FastifyPluginAsync = async (fastify) => {
             metadata: { releasedReservations: released.count },
           },
         });
+        await enqueueOrderNotification(tx, {
+          orderId,
+          userId,
+          type: 'ORDER_CANCELLED',
+          dedupeKey: `order_cancelled:${orderId}`,
+          payload: {
+            orderNumber: order.orderNumber,
+            status: 'CANCELLED',
+            reason: reason ?? null,
+          },
+        });
 
         return { kind: 'ok' as const, order: updatedOrder, releasedCount: released.count };
       });
@@ -1021,6 +1045,17 @@ async function runExpireReservationsInTx(
           eventType: 'ORDER_EXPIRED',
           fromStatus: order.status,
           toStatus: 'CANCELLED',
+          reason: 'Inventory reservation expired',
+        },
+      });
+      await enqueueOrderNotification(client, {
+        orderId,
+        userId: order.userId,
+        type: 'ORDER_EXPIRED',
+        dedupeKey: `order_expired:${orderId}`,
+        payload: {
+          orderNumber: order.orderNumber,
+          status: 'CANCELLED',
           reason: 'Inventory reservation expired',
         },
       });

@@ -14,6 +14,26 @@ const EnvSchema = z
     RAZORPAY_KEY_ID: z.string().min(1).optional(),
     RAZORPAY_KEY_SECRET: z.string().min(1).optional(),
     RAZORPAY_WEBHOOK_SECRET: z.string().min(1).optional(),
+    JOB_RESERVATION_EXPIRY_MS: z.coerce.number().int().min(1000).default(60_000),
+    JOB_NOTIFICATION_DISPATCH_MS: z.coerce.number().int().min(1000).default(10_000),
+    JOB_WEBHOOK_RETRY_MS: z.coerce.number().int().min(1000).default(30_000),
+    JOB_REFUND_RECONCILE_MS: z.coerce.number().int().min(1000).default(60_000),
+    JOB_MAX_RETRIES: z.coerce.number().int().min(1).max(20).default(5),
+    JOB_BACKOFF_BASE_MS: z.coerce.number().int().min(10).default(1_000),
+    JOB_STALE_LOCK_MS: z.coerce.number().int().min(1000).default(120_000),
+    BODY_LIMIT_BYTES: z.coerce.number().int().min(1024).max(10 * 1024 * 1024).default(1_048_576),
+    TRUST_PROXY: z
+      .enum(['true', 'false', '0', '1'])
+      .optional()
+      .transform((v) => v === 'true' || v === '1'),
+    RATE_LIMIT_ENABLED: z
+      .enum(['true', 'false'])
+      .optional(),
+    RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).default(60_000),
+    RATE_LIMIT_AUTH_MAX: z.coerce.number().int().min(1).default(20),
+    RATE_LIMIT_CHECKOUT_MAX: z.coerce.number().int().min(1).default(30),
+    RATE_LIMIT_PAYMENT_MAX: z.coerce.number().int().min(1).default(30),
+    RATE_LIMIT_WEBHOOK_MAX: z.coerce.number().int().min(1).default(600),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === 'production' && !data.BETTER_AUTH_SECRET) {

@@ -1,0 +1,54 @@
+import type { FastifyLoggerOptions } from 'fastify';
+import type { PinoLoggerOptions } from 'fastify/types/logger.js';
+
+export const REDACT_PATHS = [
+  'req.headers.authorization',
+  'req.headers.cookie',
+  'req.headers["x-razorpay-signature"]',
+  'res.headers["set-cookie"]',
+  'password',
+  'passwordHash',
+  'token',
+  'accessToken',
+  'refreshToken',
+  'idToken',
+  'secret',
+  'keySecret',
+  'webhookSecret',
+  'signature',
+  'providerSignature',
+  'phone',
+  'addressSnapshot',
+  'line1',
+  'line2',
+  'postalCode',
+  '*.password',
+  '*.passwordHash',
+  '*.token',
+  '*.accessToken',
+  '*.refreshToken',
+  '*.idToken',
+  '*.secret',
+  '*.keySecret',
+  '*.webhookSecret',
+  '*.signature',
+  '*.providerSignature',
+  '*.phone',
+  '*.addressSnapshot',
+  '*.line1',
+  '*.line2',
+  '*.postalCode',
+] as const;
+
+export function buildLoggerOptions(
+  overrides: Partial<FastifyLoggerOptions & PinoLoggerOptions> = {}
+): FastifyLoggerOptions & PinoLoggerOptions {
+  return {
+    level: process.env.LOG_LEVEL ?? 'info',
+    redact: {
+      paths: [...REDACT_PATHS],
+      censor: '[REDACTED]',
+    },
+    ...overrides,
+  };
+}

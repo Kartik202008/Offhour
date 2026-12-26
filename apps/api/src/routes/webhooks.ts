@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { ErrorCode } from '@offhour/shared';
 import { db } from '../lib/db.js';
 import { getEnv } from '../lib/env.js';
+import { enqueueOrderNotification } from '../lib/notifications.js';
 import { HttpRazorpayClient, type RazorpayClient } from '../lib/razorpay.js';
 
 const MAX_TX_RETRIES = 4;
@@ -499,6 +500,18 @@ export const webhookRoutes: FastifyPluginAsync<WebhookRoutesOptions> = async (
               },
             },
           });
+          await enqueueOrderNotification(tx, {
+            orderId: orderRow.id,
+            userId: orderRow.userId,
+            type: 'REFUND_CONFIRMED',
+            dedupeKey: `refund_confirmed:${refund.id}`,
+            payload: {
+              orderNumber: orderRow.orderNumber,
+              amount: refund.amount,
+              currency: orderRow.currency,
+              status: nextOrderStatus,
+            },
+          });
         }
 
         await tx.webhookEvent.update({
@@ -937,6 +950,18 @@ export const webhookRoutes: FastifyPluginAsync<WebhookRoutesOptions> = async (
           fromStatus: order.status,
           toStatus: 'PAYMENT_CONFIRMED',
           metadata: { providerPaymentId, amount: eventAmount },
+        },
+      });
+      await enqueueOrderNotification(tx, {
+        orderId: order.id,
+        userId: order.userId,
+        type: 'PAYMENT_CONFIRMED',
+        dedupeKey: `payment_confirmed:${order.id}`,
+        payload: {
+          orderNumber: order.orderNumber,
+          status: 'PAYMENT_CONFIRMED',
+          amount: eventAmount,
+          currency: order.currency,
         },
       });
 

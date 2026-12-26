@@ -13,6 +13,7 @@ import {
 import { db } from '../lib/db.js';
 import { getEnv } from '../lib/env.js';
 import { requireRole } from '../lib/guards.js';
+import { enqueueOrderNotification } from '../lib/notifications.js';
 import { HttpRazorpayClient, RazorpayApiError, type RazorpayClient } from '../lib/razorpay.js';
 
 const MAX_TX_RETRIES = 4;
@@ -542,6 +543,18 @@ export const adminRefundRoutes: FastifyPluginAsync<RefundRoutesOptions> = async 
                   providerRefundId: providerRefund.id,
                   amount: updatedRefund.amount,
                 },
+              },
+            });
+            await enqueueOrderNotification(tx, {
+              orderId,
+              userId: orderRow.userId,
+              type: 'REFUND_CONFIRMED',
+              dedupeKey: `refund_confirmed:${updatedRefund.id}`,
+              payload: {
+                orderNumber: orderRow.orderNumber,
+                amount: updatedRefund.amount,
+                currency: orderRow.currency,
+                status: nextOrderStatus,
               },
             });
           }

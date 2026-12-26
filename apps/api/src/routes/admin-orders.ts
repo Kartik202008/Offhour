@@ -10,6 +10,7 @@ import {
 } from '@offhour/shared';
 import { db } from '../lib/db.js';
 import { requireRole } from '../lib/guards.js';
+import { enqueueOrderNotification } from '../lib/notifications.js';
 
 const OrderIdParamsSchema = z.object({
   orderId: z.string().uuid(),
@@ -371,13 +372,14 @@ export const adminOrderRoutes: FastifyPluginAsync = async (fastify) => {
             },
           });
 
+          const eventType =
+            order.status === 'FULFILLED' ? 'SHIPMENT_UPDATED' : 'ORDER_FULFILLED';
           await tx.orderEvent.create({
             data: {
               orderId,
               actorType: 'ADMIN',
               actorId: adminId,
-              eventType:
-                order.status === 'FULFILLED' ? 'SHIPMENT_UPDATED' : 'ORDER_FULFILLED',
+              eventType,
               fromStatus: order.status,
               toStatus: 'FULFILLED',
               metadata: {
@@ -386,6 +388,23 @@ export const adminOrderRoutes: FastifyPluginAsync = async (fastify) => {
                 ...(body.trackingUrl ? { trackingUrl: body.trackingUrl } : {}),
                 ...(body.deliveredAt ? { deliveredAt: body.deliveredAt } : {}),
               },
+            },
+          });
+          await enqueueOrderNotification(tx, {
+            orderId,
+            userId: order.userId,
+            type: eventType,
+            dedupeKey:
+              eventType === 'ORDER_FULFILLED'
+                ? `order_fulfilled:${orderId}`
+                : `shipment_updated:${orderId}:${body.trackingNumber}:${body.deliveredAt ?? ''}`,
+            payload: {
+              orderNumber: order.orderNumber,
+              status: 'FULFILLED',
+              carrier: body.carrier,
+              trackingNumber: body.trackingNumber,
+              ...(body.trackingUrl ? { trackingUrl: body.trackingUrl } : {}),
+              ...(body.deliveredAt ? { deliveredAt: body.deliveredAt } : {}),
             },
           });
 
