@@ -10,6 +10,11 @@ const EnvSchema = z
     WEB_URL: z.string().url().default('http://localhost:3000'),
     BETTER_AUTH_URL: z.string().url().optional(),
     BETTER_AUTH_SECRET: z.string().min(32).optional(),
+    INTERNAL_CRON_SECRET: z.string().min(32).optional(),
+    GOOGLE_CLIENT_ID: z.string().min(1).optional(),
+    GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
+    RESEND_API_KEY: z.string().min(1).optional(),
+    EMAIL_FROM: z.string().min(1).optional(),
     RAZORPAY_MODE: z.enum(['test']).default('test'),
     RAZORPAY_KEY_ID: z.string().min(1).optional(),
     RAZORPAY_KEY_SECRET: z.string().min(1).optional(),
@@ -34,6 +39,7 @@ const EnvSchema = z
     RATE_LIMIT_CHECKOUT_MAX: z.coerce.number().int().min(1).default(30),
     RATE_LIMIT_PAYMENT_MAX: z.coerce.number().int().min(1).default(30),
     RATE_LIMIT_WEBHOOK_MAX: z.coerce.number().int().min(1).default(600),
+    RATE_LIMIT_INTERNAL_MAX: z.coerce.number().int().min(1).default(6),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === 'production' && !data.BETTER_AUTH_SECRET) {

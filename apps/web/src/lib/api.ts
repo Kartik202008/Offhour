@@ -318,6 +318,88 @@ export async function updateUserProfile(input: UpdateProfileInput): Promise<void
   });
 }
 
+export interface AuthProvidersStatus {
+  emailEnabled: boolean;
+  googleEnabled: boolean;
+  passwordResetEnabled: boolean;
+}
+
+export async function getAuthProviders(): Promise<AuthProvidersStatus> {
+  return fetchJson<AuthProvidersStatus>('/api/auth/providers');
+}
+
+export async function signInWithGoogle(
+  callbackURL = '/',
+  errorCallbackURL?: string
+): Promise<{ url?: string }> {
+  return fetchJson<{ url?: string }>('/api/auth/sign-in/social', {
+    method: 'POST',
+    body: JSON.stringify({
+      provider: 'google',
+      callbackURL,
+      ...(errorCallbackURL ? { errorCallbackURL } : {}),
+    }),
+  });
+}
+
+export async function requestPasswordReset(
+  email: string,
+  redirectTo: string
+): Promise<{ status?: boolean; message?: string }> {
+  return fetchJson<{ status?: boolean; message?: string }>('/api/auth/request-password-reset', {
+    method: 'POST',
+    body: JSON.stringify({
+      email,
+      redirectTo,
+    }),
+  });
+}
+
+export async function resetPasswordWithToken(
+  newPassword: string,
+  token: string
+): Promise<{ status?: boolean }> {
+  return fetchJson<{ status?: boolean }>('/api/auth/reset-password', {
+    method: 'POST',
+    body: JSON.stringify({
+      newPassword,
+      token,
+    }),
+  });
+}
+
+export interface LinkedAccountItem {
+  providerId: string;
+  createdAt: string;
+}
+
+export async function getMyLinkedAccounts(): Promise<{ items: LinkedAccountItem[] }> {
+  return fetchJson<{ items: LinkedAccountItem[] }>('/api/v1/me/accounts');
+}
+
+export async function linkGoogleAccount(callbackURL: string): Promise<{ url?: string }> {
+  return fetchJson<{ url?: string }>('/api/auth/link-social', {
+    method: 'POST',
+    body: JSON.stringify({
+      provider: 'google',
+      callbackURL,
+    }),
+  });
+}
+
+export async function sendEmailVerification(
+  email: string,
+  callbackURL: string
+): Promise<{ status?: boolean }> {
+  return fetchJson<{ status?: boolean }>('/api/auth/send-verification-email', {
+    method: 'POST',
+    body: JSON.stringify({
+      email,
+      callbackURL,
+    }),
+  });
+}
+
 /* ---------- Customer Addresses ---------- */
 
 export async function getAddresses(): Promise<AddressesResponse> {

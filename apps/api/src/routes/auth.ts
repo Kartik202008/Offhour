@@ -6,7 +6,8 @@ import {
   MeResponseSchema,
   jsonSchema,
 } from '@offhour/shared';
-import { getAuth } from '../lib/auth.js';
+import { getAuth, isGoogleOAuthConfigured } from '../lib/auth.js';
+import { db } from '../lib/db.js';
 import { getEnv } from '../lib/env.js';
 import { requireAuth } from '../lib/guards.js';
 
@@ -38,6 +39,15 @@ const authBridgeRoutes: FastifyPluginAsync = async (fastify) => {
   const auth = getAuth();
   const env = getEnv();
   const authOrigin = new URL(env.BETTER_AUTH_URL).origin;
+
+  // Public capability flag (exposes zero secrets)
+  fastify.get('/providers', async (_request, reply) => {
+    return reply.send({
+      emailEnabled: true,
+      googleEnabled: isGoogleOAuthConfigured(),
+      passwordResetEnabled: Boolean(env.RESEND_API_KEY && env.EMAIL_FROM),
+    });
+  });
 
   fastify.route({
     method: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
@@ -131,6 +141,30 @@ const meRoutes: FastifyPluginAsync = async (fastify) => {
       return reply.send({
         user: request.authUser,
         session: request.authSession,
+      });
+    }
+  );
+
+  // Authenticated list of linked sign-in providers (no tokens, secrets, or passwords exposed)
+  fastify.get(
+    '/accounts',
+    {
+      preHandler: [requireAuth],
+    },
+    async (request, reply) => {
+      const accounts = await db.account.findMany({
+        where: { userId: request.authUser!.id },
+        select: {
+          providerId: true,
+          createdAt: true,
+        },
+        orderBy: { createdAt: 'asc' },
+      });
+      return reply.send({
+        items: accounts.map((a) => ({
+          providerId: a.providerId,
+          createdAt: a.createdAt.toISOString(),
+        })),
       });
     }
   );

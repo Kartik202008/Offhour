@@ -13,6 +13,7 @@ import {
 } from '@/lib/auth-validation';
 import { ATELIER_SPACE_IMAGE } from '@/lib/imagery';
 import { useAuth } from '@/components/AuthProvider/AuthProvider';
+import { GoogleAuthButton } from './GoogleAuthButton';
 import styles from './AuthForm.module.css';
 
 export function RegisterForm() {
@@ -229,6 +230,19 @@ export function RegisterForm() {
                 {submitting ? 'Creating Account…' : 'Create Account'}
               </button>
             </form>
+          )}
+
+          {!successEmail && (
+            <>
+              <div className={styles.divider} role="presentation">
+                <span>or</span>
+              </div>
+
+              <GoogleAuthButton
+                callbackURL={redirectTarget}
+                onError={(msg) => setFormError(msg)}
+              />
+            </>
           )}
 
           <div className={styles.switchRow}>

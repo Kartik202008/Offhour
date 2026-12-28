@@ -13,6 +13,7 @@ import {
 } from '@/lib/auth-validation';
 import { ATELIER_SPACE_IMAGE } from '@/lib/imagery';
 import { useAuth } from '@/components/AuthProvider/AuthProvider';
+import { GoogleAuthButton } from './GoogleAuthButton';
 import styles from './AuthForm.module.css';
 
 export function LoginForm() {
@@ -27,7 +28,14 @@ export function LoginForm() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors<LoginFields>>({});
-  const [formError, setFormError] = useState<string | null>(null);
+  const oauthErrorParam = searchParams.get('error');
+  const [formError, setFormError] = useState<string | null>(
+    oauthErrorParam === 'account_not_linked'
+      ? 'An unverified account already exists for this email. Please sign in with your email and password first, then securely link Google from your Account page.'
+      : oauthErrorParam === 'access_denied'
+      ? 'Google sign-in was cancelled. You can try again or sign in with email and password.'
+      : null
+  );
   const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
@@ -178,10 +186,25 @@ export function LoginForm() {
               )}
             </div>
 
+            <div className={styles.forgotRow}>
+              <Link href="/forgot-password" className={styles.forgotLink}>
+                Forgot password?
+              </Link>
+            </div>
+
             <button type="submit" className={styles.submitBtn} disabled={submitting}>
               {submitting ? 'Signing In…' : 'Sign In'}
             </button>
           </form>
+
+          <div className={styles.divider} role="presentation">
+            <span>or</span>
+          </div>
+
+          <GoogleAuthButton
+            callbackURL={redirectTarget}
+            onError={(msg) => setFormError(msg)}
+          />
 
           <p className={styles.securityNote}>
             Sessions are secured via HttpOnly cookies. No authentication tokens are stored in

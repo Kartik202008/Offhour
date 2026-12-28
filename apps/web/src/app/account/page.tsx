@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { AccountShell } from '@/components/AccountShell/AccountShell';
 import { AccountProfileView } from '@/components/AccountProfileView/AccountProfileView';
 
@@ -9,7 +10,9 @@ export const metadata = {
 export default function AccountPage() {
   return (
     <AccountShell>
-      <AccountProfileView />
+      <Suspense fallback={null}>
+        <AccountProfileView />
+      </Suspense>
     </AccountShell>
   );
 }
