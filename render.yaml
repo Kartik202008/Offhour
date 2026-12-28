@@ -23,17 +23,3 @@ services:
         sync: false
       - key: BETTER_AUTH_SECRET
         generateValue: true
-
-  - type: worker
-    name: offhour-worker
-    runtime: node
-    plan: starter
-    buildCommand: pnpm install --frozen-lockfile && pnpm --filter @offhour/db exec prisma generate
-    startCommand: pnpm --filter @offhour/api exec tsx src/worker.ts
-    envVars:
-      - key: NODE_ENV
-        value: production
-      - key: DATABASE_URL
-        sync: false
-      - key: BETTER_AUTH_SECRET
-        sync: false

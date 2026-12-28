@@ -13,6 +13,6 @@
   },
   "vars": {
     "API_URL": "https://offhour-api.onrender.com",
-    "NEXT_PUBLIC_SITE_URL": "https://offhour-web.workers.dev"
+    "NEXT_PUBLIC_SITE_URL": "https://offhour.goyalkartik208.workers.dev"
   }
 }
