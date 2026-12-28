@@ -24,6 +24,7 @@ import { adminOrderRoutes } from './routes/admin-orders.js';
 import { adminCatalogRoutes } from './routes/admin-catalog.js';
 import { voucherRoutes } from './routes/vouchers.js';
 import { engagementRoutes } from './routes/engagement.js';
+import { internalJobRoutes, type InternalJobRoutesOptions } from './routes/internal-jobs.js';
 import type { RazorpayClient } from './lib/razorpay.js';
 
 export interface RateLimitOverrides {
@@ -32,11 +33,13 @@ export interface RateLimitOverrides {
   authMax?: number;
   checkoutMax?: number;
   paymentMax?: number;
+  internalMax?: number;
   webhookMax?: number;
 }
 
 export interface BuildAppOptions {
   razorpayClient?: RazorpayClient;
+  internalJobs?: InternalJobRoutesOptions;
   bodyLimit?: number;
   trustProxy?: boolean | number | string;
   rateLimit?: RateLimitOverrides;
@@ -117,6 +120,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
     const checkoutMax = options.rateLimit?.checkoutMax ?? env.RATE_LIMIT_CHECKOUT_MAX;
     const paymentMax = options.rateLimit?.paymentMax ?? env.RATE_LIMIT_PAYMENT_MAX;
     const webhookMax = options.rateLimit?.webhookMax ?? env.RATE_LIMIT_WEBHOOK_MAX;
+    const internalMax = options.rateLimit?.internalMax ?? env.RATE_LIMIT_INTERNAL_MAX;
 
     void app.register(fastifyRateLimit, {
       global: true,
@@ -124,7 +128,8 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       keyGenerator: (request) => {
         const path = request.url.split('?')[0] ?? '';
         let bucket = 'global';
-        if (path.startsWith('/api/v1/webhooks')) bucket = 'webhook';
+        if (path.startsWith('/api/v1/internal')) bucket = 'internal';
+        else if (path.startsWith('/api/v1/webhooks')) bucket = 'webhook';
         else if (path.startsWith('/api/auth')) bucket = 'auth';
         else if (request.method === 'POST' && path === '/api/v1/orders') bucket = 'checkout';
         else if (/^\/api\/v1\/orders\/[^/]+\/payment(\/|$)/.test(path)) bucket = 'payment';
@@ -133,6 +138,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
       max: (request) => {
         const path = request.url.split('?')[0] ?? '';
         if (path === '/health' || path === '/ready') return 10_000;
+        if (path.startsWith('/api/v1/internal')) return internalMax;
         if (path.startsWith('/api/v1/webhooks')) return webhookMax;
         if (path.startsWith('/api/auth')) return authMax;
         if (request.method === 'POST' && path === '/api/v1/orders') return checkoutMax;
@@ -186,6 +192,11 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   void app.register(cartRoutes, { prefix: '/api/v1/cart' });
   void app.register(orderRoutes, { prefix: '/api/v1/orders' });
   void app.register(voucherRoutes, { prefix: '/api/v1/vouchers' });
+  void app.register(internalJobRoutes, {
+    prefix: '/api/v1/internal',
+    razorpayClient: options.razorpayClient,
+    ...options.internalJobs,
+  });
   void app.register(engagementRoutes, { prefix: '/api/v1' });
   void app.register(paymentRoutes, {
     prefix: '/api/v1',

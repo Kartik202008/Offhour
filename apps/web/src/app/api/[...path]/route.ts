@@ -37,12 +37,36 @@ async function proxyRequest(
   context: { params: Promise<{ path: string[] }> }
 ): Promise<Response> {
   const { path } = await context.params;
+  const normalizedPath = path.join('/').toLowerCase();
+
+  // Never expose internal cron/job endpoints through the public storefront proxy
+  if (
+    normalizedPath === 'v1/internal' ||
+    normalizedPath.startsWith('v1/internal/')
+  ) {
+    return new Response(
+      JSON.stringify({
+        error: {
+          code: 'NOT_FOUND',
+          message: 'Not found',
+        },
+      }),
+      {
+        status: 404,
+        headers: { 'content-type': 'application/json' },
+      }
+    );
+  }
+
   const upstreamBase = getUpstreamBaseUrl();
   const targetUrl = new URL(`/api/${path.join('/')}${request.nextUrl.search}`, upstreamBase);
 
   const headers = new Headers();
   request.headers.forEach((value, key) => {
-    if (!HOP_BY_HOP_REQUEST_HEADERS.has(key.toLowerCase())) {
+    const lower = key.toLowerCase();
+    // Strip hop-by-hop and incoming Cloudflare headers to avoid Error 1003 on Cloudflare-fronted upstreams
+    if (lower.startsWith('cf-')) return;
+    if (!HOP_BY_HOP_REQUEST_HEADERS.has(lower)) {
       headers.set(key, value);
     }
   });

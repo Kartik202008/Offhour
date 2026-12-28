@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "offhour-cron-worker",
+  "main": "src/index.ts",
+  "compatibility_date": "2025-05-05",
+  "observability": {
+    "enabled": true
+  },
+  "triggers": {
+    "crons": ["*/15 * * * *"]
+  },
+  "vars": {
+    "API_URL": "https://offhour-api.onrender.com"
+  }
+}
