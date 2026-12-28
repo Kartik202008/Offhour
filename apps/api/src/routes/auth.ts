@@ -8,6 +8,7 @@ import {
 } from '@offhour/shared';
 import { getAuth, isGoogleOAuthConfigured } from '../lib/auth.js';
 import { db } from '../lib/db.js';
+import { isTransactionalEmailConfigured } from '../lib/email.js';
 import { getEnv } from '../lib/env.js';
 import { requireAuth } from '../lib/guards.js';
 
@@ -45,7 +46,7 @@ const authBridgeRoutes: FastifyPluginAsync = async (fastify) => {
     return reply.send({
       emailEnabled: true,
       googleEnabled: isGoogleOAuthConfigured(),
-      passwordResetEnabled: Boolean(env.RESEND_API_KEY && env.EMAIL_FROM),
+      passwordResetEnabled: isTransactionalEmailConfigured(),
     });
   });
 
