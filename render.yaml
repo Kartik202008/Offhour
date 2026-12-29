@@ -7,6 +7,7 @@ services:
     startCommand: pnpm --filter @offhour/db exec prisma migrate deploy && pnpm --filter @offhour/api exec tsx src/index.ts
     healthCheckPath: /health
     envVars:
+      # --- Required runtime config ---
       - key: NODE_ENV
         value: production
       - key: PORT
@@ -19,7 +20,52 @@ services:
         sync: false
       - key: WEB_URL
         sync: false
+      # Recommended: match WEB_URL when proxying auth/OAuth cookies via Next.js.
       - key: BETTER_AUTH_URL
         sync: false
       - key: BETTER_AUTH_SECRET
         generateValue: true
+
+      # --- Required for Admin Console (fail-closed: all /api/v1/admin/* return 403 if unset) ---
+      - key: ADMIN_OWNER_EMAIL
+        sync: false
+
+      # --- Required for scheduled jobs via apps/cron-worker (min 32 chars, match Cloudflare Secret) ---
+      - key: INTERNAL_CRON_SECRET
+        sync: false
+
+      # --- Optional Google OAuth (conditional pair: BOTH required) ---
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+
+      # --- Optional Transactional Email: Brevo (PRIMARY pair: BREVO_API_KEY + BREVO_FROM_EMAIL) ---
+      # Leave unset in Dashboard rather than empty string. BREVO_FROM_EMAIL must be a bare email.
+      - key: BREVO_API_KEY
+        sync: false
+      - key: BREVO_FROM_EMAIL
+        sync: false
+      - key: BREVO_FROM_NAME
+        sync: false
+
+      # --- Optional Transactional Email: Resend (FALLBACK pair: used ONLY when Brevo is unconfigured) ---
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+
+      # --- Optional Razorpay TEST MODE ONLY (rzp_live_* keys are REJECTED at startup) ---
+      # Pair RAZORPAY_KEY_ID (rzp_test_*) + RAZORPAY_KEY_SECRET + RAZORPAY_WEBHOOK_SECRET.
+      - key: RAZORPAY_MODE
+        sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
+
+      # --- Optional logging (default: info) ---
+      - key: LOG_LEVEL
+        sync: false

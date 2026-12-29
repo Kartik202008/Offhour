@@ -6,6 +6,7 @@ export * from './auth';
 export * from './admin';
 export * from './admin-catalog';
 export * from './admin-customers';
+export * from './admin-operations';
 export * from './address';
 export * from './wishlist';
 export * from './cart';

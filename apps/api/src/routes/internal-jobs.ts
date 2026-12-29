@@ -1,14 +1,20 @@
 import crypto from 'node:crypto';
 import { FastifyPluginAsync } from 'fastify';
-import { getEnv } from '../lib/env.js';
+import { isTransactionalEmailConfigured } from '../lib/email.js';
+import { EmailNotificationProvider } from '../lib/email-notifications.js';
 import {
   dispatchNotifications,
   processPendingWebhooks,
   reconcileTimeoutRefunds,
   runReservationExpiryJob,
 } from '../lib/jobs.js';
-import { NoopNotificationProvider, type NotificationProvider } from '../lib/notifications.js';
+import type { NotificationProvider } from '../lib/notifications.js';
 import { HttpRazorpayClient, type RazorpayClient } from '../lib/razorpay.js';
+
+import { getEnv } from '../lib/env.js';
+
+export const CRON_NOTIFICATION_BATCH_SIZE = 3;
+export const CRON_NOTIFICATION_BUDGET_MS = 12_000;
 
 export interface InternalJobRoutesOptions {
   razorpayClient?: RazorpayClient;
@@ -74,7 +80,14 @@ export const internalJobRoutes: FastifyPluginAsync<InternalJobRoutesOptions> = a
       });
     }
 
-    const results: Record<string, { status: 'ok' | 'error' | 'skipped'; durationMs: number }> = {};
+    const results: Record<
+      string,
+      {
+        status: 'ok' | 'degraded' | 'error' | 'skipped';
+        durationMs: number;
+        counts?: { sent: number; retried: number; failed: number };
+      }
+    > = {};
     let hadError = false;
 
     const runStep = async (name: string, fn: () => Promise<unknown>) => {
@@ -110,16 +123,66 @@ export const internalJobRoutes: FastifyPluginAsync<InternalJobRoutesOptions> = a
       opts.jobs?.processPendingWebhooks ? opts.jobs.processPendingWebhooks() : processPendingWebhooks()
     );
 
-    const provider = opts.notificationProvider ?? new NoopNotificationProvider();
-    await runStep('notification_dispatch', () =>
-      opts.jobs?.dispatchNotifications
-        ? opts.jobs.dispatchNotifications()
-        : dispatchNotifications({
-            provider,
-            staleLockMs: env.JOB_STALE_LOCK_MS,
-            backoffBaseMs: env.JOB_BACKOFF_BASE_MS,
-          })
-    );
+    if (opts.jobs?.dispatchNotifications) {
+      await runStep('notification_dispatch', () => opts.jobs!.dispatchNotifications!());
+    } else if (opts.notificationProvider || isTransactionalEmailConfigured()) {
+      const provider = opts.notificationProvider ?? new EmailNotificationProvider();
+      const start = Date.now();
+      try {
+        const res = await dispatchNotifications({
+          provider,
+          batchSize: CRON_NOTIFICATION_BATCH_SIZE,
+          budgetMs: CRON_NOTIFICATION_BUDGET_MS,
+          staleLockMs: env.JOB_STALE_LOCK_MS,
+          backoffBaseMs: env.JOB_BACKOFF_BASE_MS,
+        });
+        const durationMs = Date.now() - start;
+        const counts = { sent: res.sent, retried: res.retried, failed: res.failed };
+
+        if (res.failed > 0) {
+          hadError = true;
+          results.notification_dispatch = { status: 'error', durationMs, counts };
+          request.log.error(
+            { requestId: request.id, job: 'notification_dispatch', status: 'error', durationMs, counts },
+            'Internal notification dispatch completed with terminal failures'
+          );
+        } else if (res.retried > 0 && res.sent === 0) {
+          hadError = true;
+          results.notification_dispatch = { status: 'degraded', durationMs, counts };
+          request.log.warn(
+            { requestId: request.id, job: 'notification_dispatch', status: 'degraded', durationMs, counts },
+            'Internal notification dispatch degraded: emails retried with zero delivered'
+          );
+        } else {
+          results.notification_dispatch = { status: 'ok', durationMs, counts };
+          request.log.info(
+            { requestId: request.id, job: 'notification_dispatch', status: 'ok', durationMs, counts },
+            'Internal job completed'
+          );
+        }
+      } catch (err) {
+        hadError = true;
+        const durationMs = Date.now() - start;
+        results.notification_dispatch = { status: 'error', durationMs };
+        request.log.error(
+          {
+            requestId: request.id,
+            job: 'notification_dispatch',
+            status: 'error',
+            durationMs,
+            errMessage: err instanceof Error ? err.message : 'Unknown job error',
+          },
+          'Internal job failed'
+        );
+      }
+    } else {
+      // Never mark notifications SENT when no real email provider is configured
+      results.notification_dispatch = { status: 'skipped', durationMs: 0 };
+      request.log.warn(
+        { requestId: request.id, job: 'notification_dispatch', status: 'skipped' },
+        'Notification dispatch skipped: no transactional email provider configured'
+      );
+    }
 
     const razorpayClient = createRazorpayClientIfConfigured(opts.razorpayClient);
     if (opts.jobs?.reconcileTimeoutRefunds) {

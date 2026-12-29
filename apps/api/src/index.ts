@@ -23,6 +23,7 @@ import { adminRefundRoutes } from './routes/refunds.js';
 import { adminOrderRoutes } from './routes/admin-orders.js';
 import { adminCatalogRoutes } from './routes/admin-catalog.js';
 import { adminCustomerRoutes } from './routes/admin-customers.js';
+import { adminOperationsRoutes } from './routes/admin-operations.js';
 import { voucherRoutes } from './routes/vouchers.js';
 import { engagementRoutes } from './routes/engagement.js';
 import { internalJobRoutes, type InternalJobRoutesOptions } from './routes/internal-jobs.js';
@@ -132,6 +133,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         if (path.startsWith('/api/v1/internal')) bucket = 'internal';
         else if (path.startsWith('/api/v1/webhooks')) bucket = 'webhook';
         else if (path.startsWith('/api/auth')) bucket = 'auth';
+        else if (request.method === 'POST' && (path === '/api/v1/contact' || path === '/api/v1/newsletter')) bucket = 'engagement';
         else if (request.method === 'POST' && path === '/api/v1/orders') bucket = 'checkout';
         else if (/^\/api\/v1\/orders\/[^/]+\/payment(\/|$)/.test(path)) bucket = 'payment';
         return `${bucket}:${request.ip}`;
@@ -142,6 +144,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
         if (path.startsWith('/api/v1/internal')) return internalMax;
         if (path.startsWith('/api/v1/webhooks')) return webhookMax;
         if (path.startsWith('/api/auth')) return authMax;
+        if (request.method === 'POST' && (path === '/api/v1/contact' || path === '/api/v1/newsletter')) return 10;
         if (request.method === 'POST' && path === '/api/v1/orders') return checkoutMax;
         if (/^\/api\/v1\/orders\/[^/]+\/payment(\/|$)/.test(path)) return paymentMax;
         return 300;
@@ -185,6 +188,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   void app.register(adminOrderRoutes, { prefix: '/api/v1/admin' });
   void app.register(adminCatalogRoutes, { prefix: '/api/v1/admin' });
   void app.register(adminCustomerRoutes, { prefix: '/api/v1/admin' });
+  void app.register(adminOperationsRoutes, { prefix: '/api/v1/admin' });
   void app.register(adminRefundRoutes, {
     prefix: '/api/v1/admin',
     razorpayClient: options.razorpayClient,

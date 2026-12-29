@@ -6,10 +6,19 @@ import { AdminOverviewView } from '@/components/AdminOverviewView/AdminOverviewV
 import { AdminOrdersPanel } from '@/components/AdminConsole/AdminOrdersPanel';
 import { AdminCatalogPanel } from '@/components/AdminConsole/AdminCatalogPanel';
 import { AdminCustomersPanel } from '@/components/AdminConsole/AdminCustomersPanel';
+import { AdminInboxPanel } from '@/components/AdminConsole/AdminInboxPanel';
+import { AdminNewsletterPanel } from '@/components/AdminConsole/AdminNewsletterPanel';
 import { AdminReconciliationsPanel } from '@/components/AdminConsole/AdminReconciliationsPanel';
 import styles from './AdminConsole.module.css';
 
-type AdminTab = 'overview' | 'orders' | 'catalog' | 'customers' | 'reconciliations';
+type AdminTab =
+  | 'overview'
+  | 'orders'
+  | 'catalog'
+  | 'customers'
+  | 'inbox'
+  | 'newsletter'
+  | 'reconciliations';
 
 export function AdminConsole() {
   const { user, isAuthenticated } = useAuth();
@@ -31,6 +40,8 @@ export function AdminConsole() {
                 ['orders', 'Orders & Fulfillment'],
                 ['catalog', 'Catalog & Inventory'],
                 ['customers', 'Customers'],
+                ['inbox', 'Inbox & Emails'],
+                ['newsletter', 'Newsletter'],
                 ['reconciliations', 'Reconciliations'],
               ] as const
             ).map(([key, label]) => (
@@ -57,6 +68,8 @@ export function AdminConsole() {
       {tab === 'orders' && <AdminOrdersPanel />}
       {tab === 'catalog' && <AdminCatalogPanel />}
       {tab === 'customers' && <AdminCustomersPanel />}
+      {tab === 'inbox' && <AdminInboxPanel />}
+      {tab === 'newsletter' && <AdminNewsletterPanel />}
       {tab === 'reconciliations' && <AdminReconciliationsPanel />}
     </div>
   );

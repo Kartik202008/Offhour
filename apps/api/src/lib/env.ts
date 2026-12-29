@@ -5,6 +5,9 @@ const EnvSchema = z
   .object({
     NODE_ENV: z.string().default('development'),
     PORT: z.coerce.number().default(4000),
+    LOG_LEVEL: z
+      .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
+      .default('info'),
     DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
     API_URL: z.string().url().default('http://localhost:4000'),
     WEB_URL: z.string().url().default('http://localhost:3000'),
@@ -27,7 +30,6 @@ const EnvSchema = z
     JOB_NOTIFICATION_DISPATCH_MS: z.coerce.number().int().min(1000).default(10_000),
     JOB_WEBHOOK_RETRY_MS: z.coerce.number().int().min(1000).default(30_000),
     JOB_REFUND_RECONCILE_MS: z.coerce.number().int().min(1000).default(60_000),
-    JOB_MAX_RETRIES: z.coerce.number().int().min(1).max(20).default(5),
     JOB_BACKOFF_BASE_MS: z.coerce.number().int().min(10).default(1_000),
     JOB_STALE_LOCK_MS: z.coerce.number().int().min(1000).default(120_000),
     BODY_LIMIT_BYTES: z.coerce.number().int().min(1024).max(10 * 1024 * 1024).default(1_048_576),

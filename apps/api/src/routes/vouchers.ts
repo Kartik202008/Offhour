@@ -3,6 +3,7 @@ import { z, ZodError } from 'zod';
 import { ErrorCode, ErrorResponseSchema, jsonSchema } from '@offhour/shared';
 import { db } from '../lib/db.js';
 import { requireAuth } from '../lib/guards.js';
+import { isVoucherSourceOrderEligible } from '../lib/vouchers.js';
 
 const ValidateVoucherBodySchema = z.object({
   code: z.string().trim().min(1, 'Voucher code is required').max(64),
@@ -55,7 +56,13 @@ export const voucherRoutes: FastifyPluginAsync = async (fastify) => {
         where: { userId },
         orderBy: [{ isUsed: 'asc' }, { createdAt: 'desc' }],
       });
-      return reply.send({ items: items.map(serializeVoucher) });
+      const eligible = [];
+      for (const v of items) {
+        if (v.expiresAt.getTime() <= 0) continue;
+        if (!v.isUsed && !(await isVoucherSourceOrderEligible(db, v.sourceOrderId))) continue;
+        eligible.push(v);
+      }
+      return reply.send({ items: eligible.map(serializeVoucher) });
     }
   );
 
@@ -116,6 +123,17 @@ export const voucherRoutes: FastifyPluginAsync = async (fastify) => {
       if (voucher.expiresAt.getTime() <= Date.now()) {
         return reply.status(409).send({
           error: { code: ErrorCode.CONFLICT, message: 'This voucher has expired' },
+          requestId: request.id,
+        });
+      }
+
+      const sourceEligible = await isVoucherSourceOrderEligible(db, voucher.sourceOrderId);
+      if (!sourceEligible) {
+        return reply.status(409).send({
+          error: {
+            code: ErrorCode.CONFLICT,
+            message: 'This voucher is not active because its qualifying order is not completed',
+          },
           requestId: request.id,
         });
       }

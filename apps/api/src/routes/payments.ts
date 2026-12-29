@@ -172,10 +172,6 @@ export const paymentRoutes: FastifyPluginAsync<PaymentRoutesOptions> = async (fa
           return { kind: 'not_found' as const };
         }
 
-        if (order.totalAmount <= 0) {
-          return { kind: 'invalid_amount' as const };
-        }
-
         if (
           order.status === 'PAYMENT_CONFIRMED' ||
           order.status === 'FULFILLED' ||
@@ -183,6 +179,10 @@ export const paymentRoutes: FastifyPluginAsync<PaymentRoutesOptions> = async (fa
           order.status === 'CANCELLED'
         ) {
           return { kind: 'order_not_payable' as const, status: order.status };
+        }
+
+        if (order.totalAmount <= 0) {
+          return { kind: 'invalid_amount' as const };
         }
 
         // Lock all existing Payment rows for this order (ascending id)

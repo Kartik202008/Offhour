@@ -1,6 +1,11 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import { Prisma } from '@prisma/client';
 import { buildApp } from '../src/index.js';
 import { resetEnvCache } from '../src/lib/env.js';
+import {
+  isRetryableAdminOrderConflict,
+  runAdminOrderTx,
+} from '../src/routes/admin-orders.js';
 import { FakeRazorpayClient } from './helpers/fake-razorpay.js';
 import { prisma, cleanupTestDb } from './setup.js';
 
@@ -571,5 +576,72 @@ describe('Backend Milestone 3B.1 — Order Lifecycle, Fulfillment, Reconciliatio
       where: { orderId: order.id, eventType: 'RECONCILIATION_RESOLVED' },
     });
     expect(resolvedEvents).toHaveLength(1);
+  });
+
+  it('retries admin order transactions on P2034/40P01/40001, stops after 4 attempts, and never retries other errors', async () => {
+    const p2034 = new Prisma.PrismaClientKnownRequestError('Write conflict', {
+      code: 'P2034',
+      clientVersion: '6.19.3',
+    });
+    const pg40P01 = new Prisma.PrismaClientKnownRequestError('Deadlock', {
+      code: 'P2010',
+      clientVersion: '6.19.3',
+      meta: { code: '40P01' },
+    });
+    const pg40001 = new Prisma.PrismaClientKnownRequestError('Serialization failure', {
+      code: 'P2010',
+      clientVersion: '6.19.3',
+      meta: { code: '40001' },
+    });
+    const p2002 = new Prisma.PrismaClientKnownRequestError('Unique violation', {
+      code: 'P2002',
+      clientVersion: '6.19.3',
+    });
+
+    expect(isRetryableAdminOrderConflict(p2034)).toBe(true);
+    expect(isRetryableAdminOrderConflict(pg40P01)).toBe(true);
+    expect(isRetryableAdminOrderConflict(pg40001)).toBe(true);
+    expect(isRetryableAdminOrderConflict(p2002)).toBe(false);
+    expect(isRetryableAdminOrderConflict(new Error('Insufficient stock'))).toBe(false);
+
+    // 1. Succeeds on attempt 3 after P2034 and 40P01 (full callback rerun each time)
+    let attempts = 0;
+    const okResult = await runAdminOrderTx(
+      async () => {
+        attempts += 1;
+        if (attempts === 1) throw p2034;
+        if (attempts === 2) throw pg40P01;
+        return { kind: 'ok' as const, attempt: attempts };
+      },
+      async (cb) => cb({} as Prisma.TransactionClient)
+    );
+    expect(attempts).toBe(3);
+    expect(okResult).toEqual({ kind: 'ok', attempt: 3 });
+
+    // 2. Exhausts bounded retries strictly at 4 attempts
+    let exhaustedAttempts = 0;
+    await expect(
+      runAdminOrderTx(
+        async () => {
+          exhaustedAttempts += 1;
+          throw pg40001;
+        },
+        async (cb) => cb({} as Prisma.TransactionClient)
+      )
+    ).rejects.toBe(pg40001);
+    expect(exhaustedAttempts).toBe(4);
+
+    // 3. Non-retryable error fails immediately on attempt 1
+    let nonRetryAttempts = 0;
+    await expect(
+      runAdminOrderTx(
+        async () => {
+          nonRetryAttempts += 1;
+          throw p2002;
+        },
+        async (cb) => cb({} as Prisma.TransactionClient)
+      )
+    ).rejects.toBe(p2002);
+    expect(nonRetryAttempts).toBe(1);
   });
 });

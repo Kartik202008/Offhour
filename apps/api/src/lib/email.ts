@@ -16,17 +16,32 @@ export function isTransactionalEmailConfigured(): boolean {
   return isBrevoConfigured() || isResendConfigured();
 }
 
-interface SendEmailParams {
+export interface SendTransactionalEmailParams {
   to: string;
   subject: string;
   html: string;
-  purpose: 'password reset' | 'verification';
+  purpose: 'password reset' | 'verification' | 'order notification';
+  timeoutMs?: number;
 }
 
-async function sendEmail(
-  params: SendEmailParams
-): Promise<{ sent: boolean; provider: Exclude<EmailProvider, 'hook'> }> {
+export interface SendTransactionalEmailResult {
+  sent: boolean;
+  provider: Exclude<EmailProvider, 'hook'>;
+  providerMessageId?: string;
+}
+
+export const ORDER_NOTIFICATION_TIMEOUT_MS = 3_500;
+const DEFAULT_EMAIL_TIMEOUT_MS = 10_000;
+
+export async function sendTransactionalEmail(
+  params: SendTransactionalEmailParams
+): Promise<SendTransactionalEmailResult> {
   const env = getEnv();
+  const timeoutMs =
+    params.timeoutMs ??
+    (params.purpose === 'order notification'
+      ? ORDER_NOTIFICATION_TIMEOUT_MS
+      : DEFAULT_EMAIL_TIMEOUT_MS);
 
   // Primary: Brevo HTTP API
   if (env.BREVO_API_KEY && env.BREVO_FROM_EMAIL) {
@@ -46,13 +61,24 @@ async function sendEmail(
         subject: params.subject,
         htmlContent: params.html,
       }),
+      signal: AbortSignal.timeout(timeoutMs),
     });
 
     if (!res.ok) {
       throw new Error(`Email provider rejected ${params.purpose} request (${res.status})`);
     }
 
-    return { sent: true, provider: 'brevo' };
+    let providerMessageId: string | undefined;
+    try {
+      const body = (await res.json()) as { messageId?: unknown };
+      if (typeof body.messageId === 'string' && body.messageId.trim()) {
+        providerMessageId = body.messageId.trim();
+      }
+    } catch {
+      // Provider accepted with 2xx without JSON body
+    }
+
+    return { sent: true, provider: 'brevo', providerMessageId };
   }
 
   // Fallback: Resend HTTP API
@@ -69,16 +95,27 @@ async function sendEmail(
         subject: params.subject,
         html: params.html,
       }),
+      signal: AbortSignal.timeout(timeoutMs),
     });
 
     if (!res.ok) {
       throw new Error(`Email provider rejected ${params.purpose} request (${res.status})`);
     }
 
-    return { sent: true, provider: 'resend' };
+    let providerMessageId: string | undefined;
+    try {
+      const body = (await res.json()) as { id?: unknown };
+      if (typeof body.id === 'string' && body.id.trim()) {
+        providerMessageId = body.id.trim();
+      }
+    } catch {
+      // Provider accepted with 2xx without JSON body
+    }
+
+    return { sent: true, provider: 'resend', providerMessageId };
   }
 
-  // Never log tokens, URLs, passwords, or API keys!
+  // Never log tokens, URLs, passwords, recipient emails, or API keys!
   console.warn(
     JSON.stringify({
       level: 'warn',
@@ -134,12 +171,13 @@ export async function sendPasswordResetEmail(
     </div>
   `;
 
-  return sendEmail({
+  const res = await sendTransactionalEmail({
     to: params.to,
     subject: 'Reset your OFFHOUR password',
     html,
     purpose: 'password reset',
   });
+  return { sent: res.sent, provider: res.provider };
 }
 
 export interface SendVerificationEmailParams {
@@ -188,10 +226,11 @@ export async function sendVerificationEmail(
     </div>
   `;
 
-  return sendEmail({
+  const res = await sendTransactionalEmail({
     to: params.to,
     subject: 'Verify your OFFHOUR email address',
     html,
     purpose: 'verification',
   });
+  return { sent: res.sent, provider: res.provider };
 }

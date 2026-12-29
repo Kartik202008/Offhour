@@ -8,6 +8,7 @@ import {
   enqueueOrderNotification,
   type NotificationProvider,
 } from './notifications.js';
+import { revokeUnusedIssuedVoucherForOrder } from './vouchers.js';
 import type { RazorpayClient } from './razorpay.js';
 
 const RESERVATION_EXPIRY_ADVISORY_LOCK_ID = 7031001;
@@ -66,6 +67,7 @@ export interface DispatchNotificationsOptions {
   workerId?: string;
   staleLockMs?: number;
   backoffBaseMs?: number;
+  budgetMs?: number;
 }
 
 /**
@@ -129,9 +131,24 @@ export async function dispatchNotifications(
   let sent = 0;
   let retried = 0;
   let failed = 0;
+  const deadline =
+    options.budgetMs !== undefined ? Date.now() + Math.max(0, options.budgetMs) : undefined;
 
   // Phase 2 (no DB tx open): send via provider & Phase 3: persist outcome
-  for (const row of claimed) {
+  for (let i = 0; i < claimed.length; i += 1) {
+    if (deadline !== undefined && Date.now() >= deadline) {
+      // Release remaining claimed locks cleanly without burning retries or marking SENT
+      const remainingIds = claimed.slice(i).map((r) => r.id);
+      if (remainingIds.length > 0) {
+        await db.notificationOutbox.updateMany({
+          where: { id: { in: remainingIds }, status: 'PENDING', lockedBy: workerId },
+          data: { lockedAt: null, lockedBy: null },
+        });
+      }
+      break;
+    }
+
+    const row = claimed[i]!;
     try {
       await options.provider.send({
         id: row.id,
@@ -370,6 +387,8 @@ export async function reconcileTimeoutRefunds(
             error: null,
           },
         });
+        // Option A: any confirmed partial or full refund revokes the entire unused reward voucher
+        await revokeUnusedIssuedVoucherForOrder(tx, recon.orderId);
         await tx.paymentReconciliation.update({
           where: { id: recon.id },
           data: {

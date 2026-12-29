@@ -11,6 +11,55 @@ import {
 import { db } from '../lib/db.js';
 import { requireRole } from '../lib/guards.js';
 import { enqueueOrderNotification } from '../lib/notifications.js';
+import { issueRewardVoucherForOrder } from '../lib/vouchers.js';
+
+const MAX_TX_RETRIES = 4;
+
+export function isRetryableAdminOrderConflict(err: unknown): boolean {
+  if (err instanceof Prisma.PrismaClientKnownRequestError) {
+    if (err.code === 'P2034') return true;
+    const metaCode = typeof err.meta?.code === 'string' ? err.meta.code : '';
+    if (metaCode === '40P01' || metaCode === '40001') return true;
+  }
+  const msg = err instanceof Error ? err.message : '';
+  return /\b(40P01|40001|deadlock detected)\b/i.test(msg);
+}
+
+/**
+ * Runs an admin order transaction with bounded retry (max 4 attempts) strictly on
+ * Prisma P2034 or PostgreSQL 40P01 / 40001 conflicts. Each retry re-executes the full
+ * transaction cleanly after PostgreSQL rolls back the previous attempt.
+ */
+export async function runAdminOrderTx<T>(
+  fn: (tx: Prisma.TransactionClient) => Promise<T>,
+  execTx?: (
+    cb: (tx: Prisma.TransactionClient) => Promise<T>,
+    opts: {
+      isolationLevel: Prisma.TransactionIsolationLevel;
+      maxWait: number;
+      timeout: number;
+    }
+  ) => Promise<T>
+): Promise<T> {
+  const txOpts = {
+    isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
+    maxWait: 5000,
+    timeout: 15000,
+  };
+  let attempt = 0;
+  for (;;) {
+    try {
+      return execTx ? await execTx(fn, txOpts) : await db.$transaction(fn, txOpts);
+    } catch (err) {
+      attempt += 1;
+      if (isRetryableAdminOrderConflict(err) && attempt < MAX_TX_RETRIES) {
+        await new Promise((r) => setTimeout(r, 15 * attempt + Math.floor(Math.random() * 25)));
+        continue;
+      }
+      throw err;
+    }
+  }
+}
 
 const OrderIdParamsSchema = z.object({
   orderId: z.string().uuid(),
@@ -341,8 +390,30 @@ export const adminOrderRoutes: FastifyPluginAsync = async (fastify) => {
 
       const adminId = request.authUser!.id;
 
-      const result = await db.$transaction(
-        async (tx) => {
+      const result = await runAdminOrderTx(async (tx) => {
+          // Unlocked discovery so global lock order holds:
+          //   ProductVariant (asc id) -> Order -> InventoryReservation (asc id)
+          const resVariants = await tx.inventoryReservation.findMany({
+            where: { orderId },
+            select: { variantId: true },
+          });
+          const itemVariants = await tx.orderItem.findMany({
+            where: { orderId },
+            select: { variantId: true },
+          });
+          const variantIds = [
+            ...new Set([
+              ...resVariants.map((r) => r.variantId),
+              ...itemVariants.map((i) => i.variantId),
+            ]),
+          ].sort();
+
+          if (variantIds.length > 0) {
+            await tx.$queryRaw(
+              Prisma.sql`SELECT "id", "stock" FROM "ProductVariant" WHERE "id" IN (${Prisma.join(variantIds)}) ORDER BY "id" ASC FOR UPDATE`
+            );
+          }
+
           const locked = await tx.$queryRaw<{ id: string }[]>(
             Prisma.sql`SELECT "id" FROM "Order" WHERE "id" = ${orderId} FOR UPDATE`
           );
@@ -350,12 +421,16 @@ export const adminOrderRoutes: FastifyPluginAsync = async (fastify) => {
             return { kind: 'not_found' as const };
           }
 
+          await tx.$queryRaw(
+            Prisma.sql`SELECT "id" FROM "InventoryReservation" WHERE "orderId" = ${orderId} ORDER BY "id" ASC FOR UPDATE`
+          );
+
           const order = await tx.order.findUniqueOrThrow({ where: { id: orderId } });
-          const canFulfillCod = order.paymentMethod === 'COD' && order.status === 'PENDING';
+          const isInitialCodFulfill = order.paymentMethod === 'COD' && order.status === 'PENDING';
           if (
             order.status !== 'PAYMENT_CONFIRMED' &&
             order.status !== 'FULFILLED' &&
-            !canFulfillCod
+            !isInitialCodFulfill
           ) {
             return { kind: 'invalid_status' as const, status: order.status };
           }
@@ -372,6 +447,63 @@ export const adminOrderRoutes: FastifyPluginAsync = async (fastify) => {
             return { kind: 'invalid_dates' as const };
           }
 
+          // For initial COD fulfillment (PENDING -> FULFILLED), consume reservations and decrement
+          // physical stock exactly once inside the locked transaction.
+          if (isInitialCodFulfill) {
+            const reservations = await tx.inventoryReservation.findMany({
+              where: { orderId },
+              orderBy: [{ variantId: 'asc' }, { id: 'asc' }],
+            });
+            const consumedCount = reservations.filter((r) => r.status === 'CONSUMED').length;
+            const activeReservations = reservations.filter((r) => r.status === 'ACTIVE');
+
+            if (consumedCount === 0) {
+              if (activeReservations.length === 0) {
+                return { kind: 'no_active_reservations' as const };
+              }
+
+              const neededByVariant = new Map<string, number>();
+              for (const r of activeReservations) {
+                neededByVariant.set(
+                  r.variantId,
+                  (neededByVariant.get(r.variantId) ?? 0) + r.quantity
+                );
+              }
+
+              const lockedVariants = await tx.productVariant.findMany({
+                where: { id: { in: [...neededByVariant.keys()] } },
+              });
+              const variantMap = new Map(lockedVariants.map((v) => [v.id, v]));
+
+              for (const [vid, needed] of neededByVariant.entries()) {
+                const variant = variantMap.get(vid);
+                if (!variant || variant.stock < needed) {
+                  return {
+                    kind: 'insufficient_stock' as const,
+                    variantId: vid,
+                    available: Math.max(0, variant?.stock ?? 0),
+                  };
+                }
+              }
+
+              for (const vid of [...neededByVariant.keys()].sort()) {
+                const qty = neededByVariant.get(vid)!;
+                await tx.productVariant.update({
+                  where: { id: vid },
+                  data: { stock: { decrement: qty } },
+                });
+              }
+
+              await tx.inventoryReservation.updateMany({
+                where: {
+                  id: { in: activeReservations.map((r) => r.id) },
+                  status: 'ACTIVE',
+                },
+                data: { status: 'CONSUMED', updatedAt: now },
+              });
+            }
+          }
+
           const updated = await tx.order.update({
             where: { id: orderId },
             data: {
@@ -384,6 +516,9 @@ export const adminOrderRoutes: FastifyPluginAsync = async (fastify) => {
               updatedAt: now,
             },
           });
+
+          // Issue reward voucher idempotently strictly after fulfillment (COD) or payment capture
+          await issueRewardVoucherForOrder(tx, updated, now);
 
           const eventType =
             order.status === 'FULFILLED' ? 'SHIPMENT_UPDATED' : 'ORDER_FULFILLED';
@@ -421,14 +556,8 @@ export const adminOrderRoutes: FastifyPluginAsync = async (fastify) => {
             },
           });
 
-          return { kind: 'ok' as const, order: updated };
-        },
-        {
-          isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
-          maxWait: 5000,
-          timeout: 15000,
-        }
-      );
+        return { kind: 'ok' as const, order: updated };
+      });
 
       if (result.kind === 'not_found') {
         return reply.status(404).send({
@@ -442,6 +571,27 @@ export const adminOrderRoutes: FastifyPluginAsync = async (fastify) => {
           error: {
             code: ErrorCode.VALIDATION_ERROR,
             message: 'deliveredAt cannot be earlier than shippedAt',
+          },
+          requestId: request.id,
+        });
+      }
+
+      if (result.kind === 'no_active_reservations') {
+        return reply.status(409).send({
+          error: {
+            code: ErrorCode.CONFLICT,
+            message: 'Order has no active inventory reservations to fulfill',
+          },
+          requestId: request.id,
+        });
+      }
+
+      if (result.kind === 'insufficient_stock') {
+        return reply.status(409).send({
+          error: {
+            code: ErrorCode.CONFLICT,
+            message: 'Insufficient physical stock to fulfill COD order',
+            details: { variantId: result.variantId, available: result.available },
           },
           requestId: request.id,
         });

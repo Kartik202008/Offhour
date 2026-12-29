@@ -14,6 +14,7 @@ import { db } from '../lib/db.js';
 import { getEnv } from '../lib/env.js';
 import { requireRole } from '../lib/guards.js';
 import { enqueueOrderNotification } from '../lib/notifications.js';
+import { revokeUnusedIssuedVoucherForOrder } from '../lib/vouchers.js';
 import { HttpRazorpayClient, RazorpayApiError, type RazorpayClient } from '../lib/razorpay.js';
 
 const MAX_TX_RETRIES = 4;
@@ -504,6 +505,9 @@ export const adminRefundRoutes: FastifyPluginAsync<RefundRoutesOptions> = async 
         });
 
         if (nextStatus === 'SUCCESS') {
+          // Option A: any confirmed partial or full refund revokes the entire unused reward voucher
+          await revokeUnusedIssuedVoucherForOrder(tx, orderId);
+
           const allRefunds = await tx.refund.findMany({
             where: { paymentId: prep.payment.id },
           });

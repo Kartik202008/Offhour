@@ -12,9 +12,16 @@ import {
 import { db } from '../lib/db.js';
 import { requireAuth } from '../lib/guards.js';
 import { enqueueOrderNotification } from '../lib/notifications.js';
+import {
+  isOrderEligibleForRewardVoucher,
+  isVoucherSourceOrderEligible,
+  restoreRedeemedVoucherForOrder,
+  revokeUnusedIssuedVoucherForOrder,
+} from '../lib/vouchers.js';
 
 const MAX_TX_RETRIES = 4;
 const RESERVATION_TTL_MINUTES = 15;
+const COD_RESERVATION_TTL_DAYS = 30;
 const MAX_QUANTITY_PER_ITEM = 10;
 
 interface AddressSnapshot {
@@ -125,18 +132,6 @@ function addressesMatch(a: AddressSnapshot, raw: unknown): boolean {
     a.postalCode === b.postalCode &&
     a.country === b.country
   );
-}
-
-const VOUCHER_RATE = 0.07;
-const VOUCHER_TTL_DAYS = 90;
-const VOUCHER_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-
-function generateVoucherCode(): string {
-  let suffix = '';
-  for (let i = 0; i < 6; i++) {
-    suffix += VOUCHER_ALPHABET[crypto.randomInt(0, VOUCHER_ALPHABET.length)];
-  }
-  return `OFF7-${suffix}`;
 }
 
 function computeRequestFingerprint(params: {
@@ -484,11 +479,30 @@ const orderRoutes: FastifyPluginAsync = async (fastify) => {
           if (vRow.expiresAt.getTime() <= now.getTime()) {
             return { kind: 'voucher_invalid' as const, reason: 'expired' as const };
           }
+          const sourceEligible = await isVoucherSourceOrderEligible(tx, vRow.sourceOrderId);
+          if (!sourceEligible) {
+            return { kind: 'voucher_invalid' as const, reason: 'ineligible' as const };
+          }
           discountAmount = Math.min(vRow.amount, subtotalAmount);
           redeemedVoucherId = vRow.id;
         }
 
         const totalAmount = Math.max(0, subtotalAmount - discountAmount);
+        const isZeroTotalVoucherOrder = redeemedVoucherId !== null && totalAmount === 0;
+
+        // Zero-total voucher-paid orders consume physical stock atomically — verify stock before decrementing
+        if (isZeroTotalVoucherOrder) {
+          for (const item of cartItems) {
+            const variant = variantMap.get(item.variantId)!;
+            if (variant.stock < item.quantity) {
+              return {
+                kind: 'insufficient_stock' as const,
+                variantId: item.variantId,
+                available: Math.max(0, variant.stock),
+              };
+            }
+          }
+        }
 
         // Generate unique order number
         let orderNumber = '';
@@ -508,13 +522,14 @@ const orderRoutes: FastifyPluginAsync = async (fastify) => {
 
         const addressSnapshot = toAddressSnapshot(address);
 
-        // Create order with persisted requestFingerprint, paymentMethod & voucher snapshot
+        // Create order with persisted requestFingerprint, paymentMethod & voucher snapshot.
+        // Zero-total orders fully covered by a valid voucher are immediately PAYMENT_CONFIRMED.
         const order = await tx.order.create({
           data: {
             userId,
             orderNumber,
-            status: 'PENDING',
-            paymentStatus: 'PENDING',
+            status: isZeroTotalVoucherOrder ? 'PAYMENT_CONFIRMED' : 'PENDING',
+            paymentStatus: isZeroTotalVoucherOrder ? 'SUCCESS' : 'PENDING',
             paymentMethod,
             subtotalAmount,
             discountAmount,
@@ -535,29 +550,8 @@ const orderRoutes: FastifyPluginAsync = async (fastify) => {
           });
         }
 
-        // Automatically generate a 7% reward voucher for the customer's next shopping order
-        let issuedVoucher = null;
-        const rewardAmount = Math.floor(subtotalAmount * VOUCHER_RATE);
-        if (rewardAmount > 0) {
-          const voucherExpiry = new Date(now.getTime() + VOUCHER_TTL_DAYS * 24 * 60 * 60 * 1000);
-          for (let attempt = 0; attempt < 5; attempt++) {
-            const candidateCode = generateVoucherCode();
-            const exists = await tx.voucher.findUnique({ where: { code: candidateCode } });
-            if (!exists) {
-              issuedVoucher = await tx.voucher.create({
-                data: {
-                  code: candidateCode,
-                  userId,
-                  sourceOrderId: order.id,
-                  amount: rewardAmount,
-                  currency: 'INR',
-                  expiresAt: voucherExpiry,
-                },
-              });
-              break;
-            }
-          }
-        }
+        // Reward vouchers are NEVER issued before payment capture (ONLINE) or fulfillment (COD),
+        // and never issued on zero-total voucher-paid orders.
 
         // Create immutable order item snapshots
         const orderItems = await Promise.all(
@@ -585,54 +579,87 @@ const orderRoutes: FastifyPluginAsync = async (fastify) => {
             orderId: order.id,
             actorType: 'CUSTOMER',
             actorId: userId,
-            eventType: 'ORDER_CREATED',
+            eventType: isZeroTotalVoucherOrder ? 'ORDER_PAID_WITH_VOUCHER' : 'ORDER_CREATED',
             fromStatus: null,
-            toStatus: 'PENDING',
+            toStatus: isZeroTotalVoucherOrder ? 'PAYMENT_CONFIRMED' : 'PENDING',
             metadata: {
               totalAmount,
               itemCount: cartItems.length,
+              ...(isZeroTotalVoucherOrder
+                ? { paidByVoucher: true, appliedVoucherCode: normalizedVoucherCode }
+                : {}),
             },
           },
         });
         await enqueueOrderNotification(tx, {
           orderId: order.id,
           userId,
-          type: 'ORDER_CREATED',
-          dedupeKey: `order_created:${order.id}`,
+          type: isZeroTotalVoucherOrder ? 'PAYMENT_CONFIRMED' : 'ORDER_CREATED',
+          dedupeKey: isZeroTotalVoucherOrder
+            ? `payment_confirmed:${order.id}`
+            : `order_created:${order.id}`,
           payload: {
             orderNumber: order.orderNumber,
-            status: 'PENDING',
+            status: isZeroTotalVoucherOrder ? 'PAYMENT_CONFIRMED' : 'PENDING',
             paymentMethod,
             subtotalAmount,
             discountAmount,
             totalAmount,
             currency: order.currency,
-            ...(issuedVoucher
-              ? { rewardVoucherCode: issuedVoucher.code, rewardVoucherAmount: issuedVoucher.amount }
-              : {}),
           },
         });
 
-        // Create ACTIVE inventory reservations (TTL 15 min; physical stock untouched)
-        const expiresAt = new Date(now.getTime() + RESERVATION_TTL_MINUTES * 60 * 1000);
-        await Promise.all(
-          cartItems.map((item) =>
-            tx.inventoryReservation.create({
-              data: {
-                variantId: item.variantId,
-                orderId: order.id,
-                quantity: item.quantity,
-                status: 'ACTIVE',
-                expiresAt,
-              },
-            })
-          )
-        );
+        if (isZeroTotalVoucherOrder) {
+          // Atomically decrement physical stock in ascending variantId order & record CONSUMED reservations
+          const qtyByVariant = new Map<string, number>();
+          for (const item of cartItems) {
+            qtyByVariant.set(item.variantId, (qtyByVariant.get(item.variantId) ?? 0) + item.quantity);
+          }
+          for (const vid of [...qtyByVariant.keys()].sort()) {
+            const qty = qtyByVariant.get(vid)!;
+            await tx.productVariant.update({
+              where: { id: vid },
+              data: { stock: { decrement: qty } },
+            });
+          }
+          await Promise.all(
+            cartItems.map((item) =>
+              tx.inventoryReservation.create({
+                data: {
+                  variantId: item.variantId,
+                  orderId: order.id,
+                  quantity: item.quantity,
+                  status: 'CONSUMED',
+                  expiresAt: now,
+                },
+              })
+            )
+          );
+        } else {
+          // ONLINE orders hold a 15-min ACTIVE reservation; COD orders hold stock until admin fulfills/cancels.
+          const expiresAt =
+            paymentMethod === 'COD'
+              ? new Date(now.getTime() + COD_RESERVATION_TTL_DAYS * 24 * 60 * 60 * 1000)
+              : new Date(now.getTime() + RESERVATION_TTL_MINUTES * 60 * 1000);
+          await Promise.all(
+            cartItems.map((item) =>
+              tx.inventoryReservation.create({
+                data: {
+                  variantId: item.variantId,
+                  orderId: order.id,
+                  quantity: item.quantity,
+                  status: 'ACTIVE',
+                  expiresAt,
+                },
+              })
+            )
+          );
+        }
 
         // Clear cart items while keeping the Cart row intact so concurrent checkouts lock cleanly
         await tx.cartItem.deleteMany({ where: { cartId } });
 
-        return { kind: 'ok' as const, order, orderItems, issuedVoucher };
+        return { kind: 'ok' as const, order, orderItems };
       });
 
       if (result.kind === 'voucher_invalid') {
@@ -642,6 +669,8 @@ const orderRoutes: FastifyPluginAsync = async (fastify) => {
             ? 'Voucher not found for this account'
             : result.reason === 'used'
             ? 'This voucher has already been used'
+            : result.reason === 'ineligible'
+            ? 'This voucher is not active because its qualifying order is not completed'
             : 'This voucher has expired';
         return reply.status(status).send({
           error: {
@@ -743,19 +772,22 @@ const orderRoutes: FastifyPluginAsync = async (fastify) => {
           }),
           db.voucher.findUnique({ where: { sourceOrderId: order.id } }),
         ]);
+        const visibleVoucher =
+          issuedVoucher &&
+          (issuedVoucher.isUsed ||
+            (issuedVoucher.expiresAt.getTime() > 0 && isOrderEligibleForRewardVoucher(order)))
+            ? issuedVoucher
+            : null;
         return reply.send({
           order: serializeOrder(order),
           items: items.map(serializeOrderItem),
-          ...(issuedVoucher ? { issuedVoucher: serializeIssuedVoucher(issuedVoucher) } : {}),
+          ...(visibleVoucher ? { issuedVoucher: serializeIssuedVoucher(visibleVoucher) } : {}),
         });
       }
 
       return reply.send({
         order: serializeOrder(result.order),
         items: result.orderItems.map(serializeOrderItem),
-        ...(result.issuedVoucher
-          ? { issuedVoucher: serializeIssuedVoucher(result.issuedVoucher) }
-          : {}),
       });
     }
   );
@@ -901,11 +933,17 @@ const orderRoutes: FastifyPluginAsync = async (fastify) => {
       const issuedVoucher = await db.voucher.findUnique({
         where: { sourceOrderId: order.id },
       });
+      const visibleVoucher =
+        issuedVoucher &&
+        (issuedVoucher.isUsed ||
+          (issuedVoucher.expiresAt.getTime() > 0 && isOrderEligibleForRewardVoucher(order)))
+          ? issuedVoucher
+          : null;
 
       return reply.send({
         order: serializeOrder(order),
         items: order.items.map(serializeOrderItem),
-        ...(issuedVoucher ? { issuedVoucher: serializeIssuedVoucher(issuedVoucher) } : {}),
+        ...(visibleVoucher ? { issuedVoucher: serializeIssuedVoucher(visibleVoucher) } : {}),
       });
     }
   );
@@ -1021,6 +1059,9 @@ const orderRoutes: FastifyPluginAsync = async (fastify) => {
           data: { status: 'RELEASED', updatedAt: now },
         });
 
+        await revokeUnusedIssuedVoucherForOrder(tx, orderId);
+        await restoreRedeemedVoucherForOrder(tx, orderId, now);
+
         const updatedOrder = await tx.order.update({
           where: { id: orderId },
           data: { status: 'CANCELLED', updatedAt: now },
@@ -1095,11 +1136,14 @@ async function runExpireReservationsInTx(
 ): Promise<{ expiredCount: number; cancelledOrderCount: number }> {
   const now = new Date();
 
-  // Step 1: Discover candidate expired ACTIVE reservations
+  // Step 1: Discover candidate expired ACTIVE reservations (exclude COD orders — they await fulfillment)
   const candidates = await client.inventoryReservation.findMany({
     where: {
       status: 'ACTIVE',
       expiresAt: { lte: now },
+      order: {
+        paymentMethod: { not: 'COD' },
+      },
     },
     select: {
       id: true,
@@ -1131,12 +1175,15 @@ async function runExpireReservationsInTx(
     Prisma.sql`SELECT "id" FROM "InventoryReservation" WHERE "id" IN (${Prisma.join(candidateIds)}) AND "status" = 'ACTIVE' ORDER BY "id" ASC FOR UPDATE`
   );
 
-  // Re-check status & expiry strictly after acquiring locks
+  // Re-check status, expiry, and paymentMethod strictly after acquiring locks
   const stillExpired = await client.inventoryReservation.findMany({
     where: {
       id: { in: candidateIds },
       status: 'ACTIVE',
       expiresAt: { lte: now },
+      order: {
+        paymentMethod: { not: 'COD' },
+      },
     },
     select: {
       id: true,
@@ -1176,12 +1223,15 @@ async function runExpireReservationsInTx(
     if (
       activeCount === 0 &&
       consumedCount === 0 &&
+      order.paymentMethod !== 'COD' &&
       order.paymentStatus !== 'SUCCESS' &&
       order.paymentStatus !== 'REFUNDED' &&
       (order.status === 'PENDING' ||
         order.status === 'PAYMENT_PENDING' ||
         order.status === 'RAZORPAY_FAILED')
     ) {
+      await revokeUnusedIssuedVoucherForOrder(client, orderId);
+      await restoreRedeemedVoucherForOrder(client, orderId, now);
       await client.order.update({
         where: { id: orderId },
         data: { status: 'CANCELLED', updatedAt: now },

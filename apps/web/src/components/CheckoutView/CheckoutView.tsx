@@ -15,6 +15,7 @@ import {
   type VoucherRecord,
 } from '@/lib/api';
 import { formatMoney } from '@/lib/format';
+import { getForfeitedVoucherAmount } from '@/lib/checkout-voucher';
 import { useAuth } from '@/components/AuthProvider/AuthProvider';
 import { useCart } from '@/components/CartProvider/CartProvider';
 import styles from './CheckoutView.module.css';
@@ -152,8 +153,8 @@ export function CheckoutView() {
 
       await refreshCart();
 
-      // Cash on Delivery — go straight to order confirmation & reward voucher!
-      if (paymentMethod === 'COD') {
+      // Cash on Delivery or zero-total voucher-paid orders — skip Razorpay checkout
+      if (paymentMethod === 'COD' || created.order.status === 'PAYMENT_CONFIRMED') {
         router.push(`/account/orders/${orderId}`);
         return;
       }
@@ -253,6 +254,7 @@ export function CheckoutView() {
 
   const discountPaise = appliedVoucher ? Math.min(appliedVoucher.amount, totalAmount) : 0;
   const finalPayable = Math.max(0, totalAmount - discountPaise);
+  const forfeitedVoucherPaise = getForfeitedVoucherAmount(appliedVoucher?.amount, totalAmount);
   const nextOrderReward = Math.floor(totalAmount * 0.07);
 
   return (
@@ -469,6 +471,14 @@ export function CheckoutView() {
               <span className="tabular-nums">{formatMoney(finalPayable, 'INR')}</span>
             </div>
 
+            {forfeitedVoucherPaise > 0 && (
+              <div className={styles.alertInfo} role="note" style={{ marginTop: 12, marginBottom: 12 }}>
+                This voucher exceeds your order total. The unused balance of{' '}
+                <strong className="tabular-nums">{formatMoney(forfeitedVoucherPaise, 'INR')}</strong>{' '}
+                will be forfeited when you place this order and cannot be carried forward.
+              </div>
+            )}
+
             <button
               type="button"
               className={styles.primaryBtn}
@@ -477,16 +487,18 @@ export function CheckoutView() {
             >
               {submitting
                 ? 'Processing…'
+                : finalPayable === 0
+                ? 'Complete Order with Voucher'
                 : paymentMethod === 'COD'
                 ? 'Place Order (Cash on Delivery)'
                 : 'Place Order & Pay (TEST)'}
             </button>
 
-            {nextOrderReward > 0 && (
+            {nextOrderReward > 0 && finalPayable > 0 && (
               <div className={styles.rewardNote}>
                 You will earn a <strong>7% reward voucher</strong> (
-                <strong>{formatMoney(nextOrderReward, 'INR')}</strong>) with this order for your
-                next purchase.
+                <strong>{formatMoney(nextOrderReward, 'INR')}</strong>) after{' '}
+                {paymentMethod === 'COD' ? 'your COD order is dispatched' : 'payment confirmation'}.
               </div>
             )}
 

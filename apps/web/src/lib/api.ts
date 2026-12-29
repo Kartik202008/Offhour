@@ -2,9 +2,15 @@ import type {
   AddWishlistItemInput,
   AddressResponse,
   AddressesResponse,
+  AdminContactMessagesListResponse,
+  AdminContactQuery,
   AdminCustomerDetailResponse,
   AdminCustomerQuery,
   AdminCustomersListResponse,
+  AdminNewsletterListResponse,
+  AdminNewsletterQuery,
+  AdminNotificationQuery,
+  AdminNotificationsListResponse,
   AdminOverviewResponse,
   Category,
   CreateAddressInput,
@@ -1183,5 +1189,82 @@ export async function sendContactMessage(input: {
   return fetchJson('/api/v1/contact', {
     method: 'POST',
     body: JSON.stringify(input),
+  });
+}
+
+/* ---------- Admin Operations (Inbox, Newsletter, Notifications) ---------- */
+
+export async function getAdminContactMessages(
+  query: Partial<AdminContactQuery> = {}
+): Promise<AdminContactMessagesListResponse> {
+  const params = new URLSearchParams();
+  if (query.page !== undefined) params.set('page', String(query.page));
+  if (query.pageSize !== undefined) params.set('pageSize', String(query.pageSize));
+  if (query.search) params.set('search', query.search);
+  const qs = params.toString();
+  return fetchJson<AdminContactMessagesListResponse>(
+    `/api/v1/admin/contact-messages${qs ? `?${qs}` : ''}`
+  );
+}
+
+export async function deleteAdminContactMessage(id: string): Promise<void> {
+  await fetchJson<void>(`/api/v1/admin/contact-messages/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function getAdminNewsletterSubscribers(
+  query: Partial<AdminNewsletterQuery> = {}
+): Promise<AdminNewsletterListResponse> {
+  const params = new URLSearchParams();
+  if (query.page !== undefined) params.set('page', String(query.page));
+  if (query.pageSize !== undefined) params.set('pageSize', String(query.pageSize));
+  if (query.search) params.set('search', query.search);
+  const qs = params.toString();
+  return fetchJson<AdminNewsletterListResponse>(
+    `/api/v1/admin/newsletter${qs ? `?${qs}` : ''}`
+  );
+}
+
+export async function deleteAdminNewsletterSubscriber(id: string): Promise<void> {
+  await fetchJson<void>(`/api/v1/admin/newsletter/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function exportAdminNewsletterCsv(): Promise<Blob> {
+  const res = await fetch(`${getBaseUrl()}/api/v1/admin/newsletter/export`, {
+    method: 'GET',
+    credentials: 'include',
+    cache: 'no-store',
+  });
+  if (!res.ok) {
+    let payload: unknown = null;
+    try {
+      payload = await res.json();
+    } catch {
+      payload = null;
+    }
+    throw parseApiErrorPayload(res.status, payload);
+  }
+  return res.blob();
+}
+
+export async function getAdminNotifications(
+  query: Partial<AdminNotificationQuery> = {}
+): Promise<AdminNotificationsListResponse> {
+  const params = new URLSearchParams();
+  if (query.page !== undefined) params.set('page', String(query.page));
+  if (query.pageSize !== undefined) params.set('pageSize', String(query.pageSize));
+  if (query.status) params.set('status', query.status);
+  const qs = params.toString();
+  return fetchJson<AdminNotificationsListResponse>(
+    `/api/v1/admin/notifications${qs ? `?${qs}` : ''}`
+  );
+}
+
+export async function retryAdminNotification(id: string): Promise<void> {
+  await fetchJson(`/api/v1/admin/notifications/${encodeURIComponent(id)}/retry`, {
+    method: 'POST',
   });
 }

@@ -45,4 +45,14 @@ describe('OFFHOUR Cloudflare Cron Worker', () => {
     expect(res.status).toBe(0);
     expect(res.error).toBe('TimeoutError');
   });
+
+  it('treats HTTP 207 Multi-Status partial job failures as ok: false', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ok: false }), { status: 207 }));
+    const res = await triggerInternalJobs(
+      { API_URL: 'https://offhour-api.onrender.com', INTERNAL_CRON_SECRET: SECRET },
+      fetchMock as unknown as typeof fetch
+    );
+    expect(res.ok).toBe(false);
+    expect(res.status).toBe(207);
+  });
 });

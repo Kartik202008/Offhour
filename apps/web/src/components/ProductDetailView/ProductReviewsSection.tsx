@@ -127,7 +127,8 @@ export function ProductReviewsSection({ slug }: { slug: string }) {
             </p>
           )}
           {reviews.map((review) => {
-            const canDelete = user && (user.id === review.userId || user.role === 'ADMIN');
+            const canDelete =
+              user && (user.id === review.userId || user.isAdminAuthorized === true);
             return (
               <article key={review.id} className={styles.reviewCard}>
                 <div className={styles.reviewTop}>

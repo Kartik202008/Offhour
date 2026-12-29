@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp, db } from '../src/index.js';
+import { resetEnvCache } from '../src/lib/env.js';
 
 describe('Engagement APIs (Reviews, Newsletter, Contact)', () => {
   const app = buildApp();
@@ -163,5 +164,82 @@ describe('Engagement APIs (Reviews, Newsletter, Contact)', () => {
     });
     expect(ok.statusCode).toBe(201);
     expect(ok.json().id).toBeTruthy();
+  });
+
+  it('enforces isOwnerAdminAuthorized() when deleting another user review', async () => {
+    const prevOwner = process.env.ADMIN_OWNER_EMAIL;
+    const ownerEmail = `eng-owner-${Date.now()}@offhour.test`;
+    const fakeAdminEmail = `eng-fakeadmin-${Date.now()}@offhour.test`;
+    let ownerId = '';
+    let fakeAdminId = '';
+    let reviewId = '';
+
+    const getCookie = (headers: Record<string, string | string[] | number | undefined>) => {
+      const raw = headers['set-cookie'];
+      return (Array.isArray(raw) ? raw : [String(raw ?? '')]).map((c) => c.split(';')[0]).join('; ');
+    };
+
+    try {
+      const revRes = await app.inject({
+        method: 'POST',
+        url: `/api/v1/products/${productSlug}/reviews`,
+        headers: { cookie },
+        payload: { rating: 5, comment: 'Review protected by owner-only admin gate.' },
+      });
+      expect(revRes.statusCode).toBe(200);
+      reviewId = revRes.json().review.id as string;
+
+      const fakeAdminSignup = await app.inject({
+        method: 'POST',
+        url: '/api/auth/sign-up/email',
+        payload: { name: 'Non-Owner Admin', email: fakeAdminEmail, password },
+      });
+      expect(fakeAdminSignup.statusCode).toBe(200);
+      fakeAdminId = fakeAdminSignup.json().user.id as string;
+      const fakeAdminCookie = getCookie(fakeAdminSignup.headers);
+      await db.user.update({
+        where: { id: fakeAdminId },
+        data: { role: 'ADMIN', emailVerified: true },
+      });
+
+      const ownerSignup = await app.inject({
+        method: 'POST',
+        url: '/api/auth/sign-up/email',
+        payload: { name: 'Authorized Owner', email: ownerEmail, password },
+      });
+      expect(ownerSignup.statusCode).toBe(200);
+      ownerId = ownerSignup.json().user.id as string;
+      const ownerCookie = getCookie(ownerSignup.headers);
+      await db.user.update({
+        where: { id: ownerId },
+        data: { role: 'ADMIN', emailVerified: true },
+      });
+
+      process.env.ADMIN_OWNER_EMAIL = ownerEmail;
+      resetEnvCache();
+
+      // Non-owner with accidental ADMIN role MUST be blocked (403)
+      const blocked = await app.inject({
+        method: 'DELETE',
+        url: `/api/v1/products/${productSlug}/reviews/${reviewId}`,
+        headers: { cookie: fakeAdminCookie },
+      });
+      expect(blocked.statusCode).toBe(403);
+
+      // Authorized owner ADMIN can delete (204)
+      const allowed = await app.inject({
+        method: 'DELETE',
+        url: `/api/v1/products/${productSlug}/reviews/${reviewId}`,
+        headers: { cookie: ownerCookie },
+      });
+      expect(allowed.statusCode).toBe(204);
+    } finally {
+      if (prevOwner === undefined) delete process.env.ADMIN_OWNER_EMAIL;
+      else process.env.ADMIN_OWNER_EMAIL = prevOwner;
+      resetEnvCache();
+      if (reviewId) await db.productReview.deleteMany({ where: { id: reviewId } });
+      if (fakeAdminId) await db.user.deleteMany({ where: { id: fakeAdminId } });
+      if (ownerId) await db.user.deleteMany({ where: { id: ownerId } });
+    }
   });
 });

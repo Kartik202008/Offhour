@@ -5,7 +5,7 @@ import {
   NewsletterSubscribeSchema,
 } from '@offhour/shared';
 import { db } from '../lib/db.js';
-import { requireAuth } from '../lib/guards.js';
+import { isOwnerAdminAuthorized, requireAuth } from '../lib/guards.js';
 
 export const engagementRoutes: FastifyPluginAsync = async (app) => {
   // Public: list reviews for a product
@@ -175,7 +175,7 @@ export const engagementRoutes: FastifyPluginAsync = async (app) => {
         });
       }
 
-      if (existing.userId !== user.id && user.role !== 'ADMIN') {
+      if (existing.userId !== user.id && !isOwnerAdminAuthorized(user)) {
         return reply.status(403).send({
           error: { code: 'FORBIDDEN', message: 'You cannot delete this review' },
           requestId: request.id,

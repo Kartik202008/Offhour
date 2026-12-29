@@ -6,6 +6,10 @@ import { ErrorCode } from '@offhour/shared';
 import { db } from '../lib/db.js';
 import { getEnv } from '../lib/env.js';
 import { enqueueOrderNotification } from '../lib/notifications.js';
+import {
+  issueRewardVoucherForOrder,
+  revokeUnusedIssuedVoucherForOrder,
+} from '../lib/vouchers.js';
 import { HttpRazorpayClient, type RazorpayClient } from '../lib/razorpay.js';
 
 const MAX_TX_RETRIES = 4;
@@ -422,6 +426,8 @@ export const webhookRoutes: FastifyPluginAsync<WebhookRoutesOptions> = async (
             error: null,
           },
         });
+        // Option A: any confirmed partial or full refund revokes the entire unused reward voucher
+        await revokeUnusedIssuedVoucherForOrder(tx, refundLookup.payment.orderId);
 
         // Resolve any open timeout reconciliation for this payment
         const resolvedRecons = await tx.paymentReconciliation.updateMany({
@@ -934,7 +940,7 @@ export const webhookRoutes: FastifyPluginAsync<WebhookRoutesOptions> = async (
         where: { id: payment.id },
         data: { status: 'SUCCESS', providerPaymentId },
       });
-      await tx.order.update({
+      const confirmedOrder = await tx.order.update({
         where: { id: order.id },
         data: {
           status: 'PAYMENT_CONFIRMED',
@@ -942,6 +948,8 @@ export const webhookRoutes: FastifyPluginAsync<WebhookRoutesOptions> = async (
           updatedAt: now,
         },
       });
+      // Issue 7% reward voucher atomically only once payment is genuinely captured
+      await issueRewardVoucherForOrder(tx, confirmedOrder, now);
       await tx.orderEvent.create({
         data: {
           orderId: order.id,
