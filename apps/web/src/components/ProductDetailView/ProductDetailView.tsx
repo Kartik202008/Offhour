@@ -19,6 +19,8 @@ import {
 import { ProductCard } from '@/components/ProductCard/ProductCard';
 import { WishlistButton } from '@/components/WishlistButton/WishlistButton';
 import { AddToBagButton } from '@/components/AddToBagButton/AddToBagButton';
+import { WhatsAppActionLink } from '@/components/ConciergeButton/WhatsAppActionLink';
+import { buildProductInquiryMessage } from '@/lib/whatsapp';
 import { PincodeChecker, SizeGuideButton } from './ProductExtras';
 import { ProductReviewsSection } from './ProductReviewsSection';
 import styles from './ProductDetailView.module.css';
@@ -270,6 +272,17 @@ export function ProductDetailView({
                   productName={product.name}
                   variant="labeled"
                   returnTo={`/products/${product.slug}`}
+                />
+                <WhatsAppActionLink
+                  label="Enquire on WhatsApp"
+                  message={buildProductInquiryMessage({
+                    productName: product.name,
+                    productUrl: `${process.env.NEXT_PUBLIC_SITE_URL ?? 'https://offhour.goyalkartik208.workers.dev'}/products/${product.slug}`,
+                    variantLabel: activeVariant
+                      ? `${activeVariant.color} / ${activeVariant.size} (${activeVariant.sku})`
+                      : null,
+                  })}
+                  className={styles.railReturnLink}
                 />
               </div>
 

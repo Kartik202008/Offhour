@@ -5,11 +5,13 @@ export type AdminAccessState = 'loading' | 'unauthenticated' | 'forbidden' | 'au
 export function classifyAdminAccess(params: {
   isLoading: boolean;
   isAuthenticated: boolean;
-  user: Pick<AuthUser, 'role'> | null;
+  user: Pick<AuthUser, 'role' | 'emailVerified' | 'isAdminAuthorized'> | null;
 }): AdminAccessState {
   if (params.isLoading) return 'loading';
   if (!params.isAuthenticated || !params.user) return 'unauthenticated';
-  if (params.user.role !== 'ADMIN') return 'forbidden';
+  if (params.user.role !== 'ADMIN' || !params.user.emailVerified || params.user.isAdminAuthorized !== true) {
+    return 'forbidden';
+  }
   return 'authorized';
 }
 

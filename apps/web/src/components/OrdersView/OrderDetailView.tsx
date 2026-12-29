@@ -13,6 +13,8 @@ import {
 import { formatMoney } from '@/lib/format';
 import { useAuth } from '@/components/AuthProvider/AuthProvider';
 import { OrderTrackingBar } from '@/components/OrderTrackingBar/OrderTrackingBar';
+import { WhatsAppActionLink } from '@/components/ConciergeButton/WhatsAppActionLink';
+import { buildOrderInquiryMessage } from '@/lib/whatsapp';
 import styles from './OrdersView.module.css';
 
 interface RazorpayWindow extends Window {
@@ -307,6 +309,13 @@ export function OrderDetailView({ orderId }: { orderId: string }) {
           {addr.line2 ? `, ${String(addr.line2)}` : ''}, {String(addr.city ?? '')},{' '}
           {String(addr.state ?? '')} {String(addr.postalCode ?? '')}, {String(addr.country ?? '')}
         </p>
+        <div className={styles.actions} style={{ marginTop: 12 }}>
+          <WhatsAppActionLink
+            label="Order Support on WhatsApp"
+            message={buildOrderInquiryMessage(order.orderNumber)}
+            className={styles.secondaryBtn}
+          />
+        </div>
       </section>
 
       {canCancelOrPay && (

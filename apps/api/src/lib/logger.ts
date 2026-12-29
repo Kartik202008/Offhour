@@ -19,6 +19,7 @@ export const REDACT_PATHS = [
   'webhookSecret',
   'internalCronSecret',
   'INTERNAL_CRON_SECRET',
+  'ADMIN_OWNER_EMAIL',
   'BREVO_API_KEY',
   'RESEND_API_KEY',
   'signature',

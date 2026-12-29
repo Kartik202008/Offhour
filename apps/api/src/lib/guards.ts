@@ -3,6 +3,7 @@ import { fromNodeHeaders } from 'better-auth/node';
 import { AuthUser, ErrorCode, SessionInfo, UserRole } from '@offhour/shared';
 import { getAuth } from './auth.js';
 import { db } from './db.js';
+import { getEnv } from './env.js';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -12,8 +13,29 @@ declare module 'fastify' {
 }
 
 /**
+ * Authoritative owner-only admin gate. Fails closed in every environment.
+ * Requires ALL three conditions:
+ *  1. Server-only ADMIN_OWNER_EMAIL is configured.
+ *  2. Authenticated user has ADMIN role in DB AND emailVerified === true.
+ *  3. Exact case-insensitive email match with ADMIN_OWNER_EMAIL.
+ * Never logs owner or user email addresses.
+ */
+export function isOwnerAdminAuthorized(user: {
+  email: string;
+  role: UserRole;
+  emailVerified: boolean;
+}): boolean {
+  const configuredOwner = getEnv().ADMIN_OWNER_EMAIL?.trim().toLowerCase();
+  if (!configuredOwner) return false;
+  if (user.role !== 'ADMIN') return false;
+  if (!user.emailVerified) return false;
+  return user.email.trim().toLowerCase() === configuredOwner;
+}
+
+/**
  * Verifies the Better Auth session cookie and loads the authoritative user record
- * (including live DB role) without ever exposing passwordHash or tokens.
+ * (including live DB role and owner-only admin authorization) without ever exposing
+ * passwordHash, tokens, or ADMIN_OWNER_EMAIL.
  */
 export async function requireAuth(request: FastifyRequest, reply: FastifyReply): Promise<void> {
   const result = await getAuth().api.getSession({
@@ -61,6 +83,7 @@ export async function requireAuth(request: FastifyRequest, reply: FastifyReply):
     name: dbUser.name,
     role: dbUser.role,
     emailVerified: dbUser.emailVerified,
+    isAdminAuthorized: isOwnerAdminAuthorized(dbUser),
     image: dbUser.image,
     createdAt: dbUser.createdAt.toISOString(),
     updatedAt: dbUser.updatedAt.toISOString(),
@@ -88,6 +111,17 @@ export function requireRole(...allowedRoles: UserRole[]) {
     }
 
     if (!request.authUser || !allowedRoles.includes(request.authUser.role)) {
+      return reply.status(403).send({
+        error: {
+          code: ErrorCode.FORBIDDEN,
+          message: 'Insufficient permissions',
+        },
+        requestId: request.id,
+      });
+    }
+
+    // Fail-closed owner verification for every ADMIN-guarded endpoint
+    if (allowedRoles.includes('ADMIN') && !isOwnerAdminAuthorized(request.authUser)) {
       return reply.status(403).send({
         error: {
           code: ErrorCode.FORBIDDEN,

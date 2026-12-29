@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { PrismaClient } from '@prisma/client';
 import { buildApp } from '../src/index.js';
+import { resetEnvCache } from '../src/lib/env.js';
 
 describe('Admin Product Image Manager API', () => {
   let app: FastifyInstance;
@@ -38,6 +39,8 @@ describe('Admin Product Image Manager API', () => {
 
     const admin = await signUp(adminEmail, 'Img Admin');
     await prisma.user.update({ where: { id: admin.userId }, data: { role: 'ADMIN', emailVerified: true } });
+    process.env.ADMIN_OWNER_EMAIL = adminEmail;
+    resetEnvCache();
     adminCookie = admin.cookie;
 
     const cust = await signUp(customerEmail, 'Img Customer');
@@ -72,6 +75,8 @@ describe('Admin Product Image Manager API', () => {
   });
 
   afterAll(async () => {
+    delete process.env.ADMIN_OWNER_EMAIL;
+    resetEnvCache();
     await prisma.product.deleteMany({ where: { id: { in: [productId, otherProductId] } } });
     await prisma.category.deleteMany({ where: { id: categoryId } });
     await prisma.user.deleteMany({ where: { email: { in: [adminEmail, customerEmail] } } });

@@ -10,6 +10,7 @@ export const AuthUserSchema = z.object({
   name: z.string().nullable(),
   role: RoleSchema,
   emailVerified: z.boolean(),
+  isAdminAuthorized: z.boolean().optional(),
   image: z.string().nullable(),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),

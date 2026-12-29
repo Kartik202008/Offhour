@@ -15,8 +15,8 @@ export function AdminConsole() {
   const { user, isAuthenticated } = useAuth();
   const [tab, setTab] = useState<AdminTab>('overview');
 
-  // If not authorized as ADMIN, delegate directly to AdminOverviewView's redirect / 403 UI
-  if (!isAuthenticated || user?.role !== 'ADMIN') {
+  // Fail closed: require server-computed owner-only admin authorization
+  if (!isAuthenticated || user?.isAdminAuthorized !== true) {
     return <AdminOverviewView />;
   }
 

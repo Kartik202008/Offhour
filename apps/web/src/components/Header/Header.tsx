@@ -2,11 +2,12 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Menu, X } from 'lucide-react';
+import { Menu, Search, X } from 'lucide-react';
 import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '@/components/AuthProvider/AuthProvider';
 import { useWishlist } from '@/components/WishlistProvider/WishlistProvider';
 import { useCart } from '@/components/CartProvider/CartProvider';
+import { SearchOverlay } from '@/components/SearchOverlay/SearchOverlay';
 import styles from './Header.module.css';
 
 const NAV_LINKS = [
@@ -23,6 +24,7 @@ export function Header() {
   const { itemCount: bagCount } = useCart();
 
   const [menuOpen, setMenuOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -122,6 +124,19 @@ export function Header() {
         </Link>
 
         <div className={styles.metaRight}>
+          <button
+            type="button"
+            className={styles.navLink}
+            aria-label="Search catalog"
+            aria-haspopup="dialog"
+            aria-expanded={searchOpen}
+            onClick={() => setSearchOpen(true)}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
+          >
+            <Search size={14} strokeWidth={1.5} aria-hidden="true" />
+            <span>Search</span>
+          </button>
+
           <Link
             href="/cart"
             className={`${styles.navLink} ${pathname === '/cart' ? styles.active : ''}`}
@@ -171,7 +186,7 @@ export function Header() {
                   aria-label="Account summary"
                 >
                   <span className="eyebrow">
-                    {user.role === 'ADMIN' ? 'Administrator' : 'Member'}
+                    {user.isAdminAuthorized === true ? 'Administrator' : 'Member'}
                   </span>
                   <p className={styles.accountName}>{user.name ?? 'OFFHOUR Member'}</p>
                   <p className={styles.accountEmail}>{user.email}</p>
@@ -190,7 +205,7 @@ export function Header() {
                   <Link href="/wishlist" className={styles.accountLinkRow}>
                     Saved Wishlist ({wishlistItems.length})
                   </Link>
-                  {user.role === 'ADMIN' && (
+                  {user.isAdminAuthorized === true && (
                     <Link href="/admin" className={styles.accountLinkRow}>
                       Admin Overview
                     </Link>
@@ -240,6 +255,17 @@ export function Header() {
               {item.label}
             </Link>
           ))}
+          <button
+            type="button"
+            className={styles.mobileLink}
+            onClick={() => {
+              setMenuOpen(false);
+              setSearchOpen(true);
+            }}
+            style={{ background: 'none', border: 'none', textAlign: 'left', cursor: 'pointer', width: '100%' }}
+          >
+            Search
+          </button>
           <Link href="/cart" className={styles.mobileLink}>
             Bag{isAuthenticated && bagCount > 0 ? ` (${bagCount})` : ''}
           </Link>
@@ -251,7 +277,7 @@ export function Header() {
             {isAuthenticated && user ? (
               <>
                 <span className="eyebrow">
-                  Account · {user.role === 'ADMIN' ? 'Administrator' : 'Member'}
+                  Account · {user.isAdminAuthorized === true ? 'Administrator' : 'Member'}
                 </span>
                 <p className={styles.mobileUserEmail}>{user.email}</p>
                 <div className={styles.mobileAccountLinks}>
@@ -264,7 +290,7 @@ export function Header() {
                   <Link href="/account/addresses" className={styles.accountLinkRow}>
                     Saved Addresses
                   </Link>
-                  {user.role === 'ADMIN' && (
+                  {user.isAdminAuthorized === true && (
                     <Link href="/admin" className={styles.accountLinkRow}>
                       Admin Overview
                     </Link>
@@ -289,6 +315,7 @@ export function Header() {
           <div className={styles.mobileMeta}>Edition 01 · Local Atelier Archive · INR</div>
         </nav>
       )}
+      <SearchOverlay open={searchOpen} onClose={() => setSearchOpen(false)} />
     </header>
   );
 }

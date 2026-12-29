@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { PrismaClient } from '@prisma/client';
 import { buildApp } from '../src/index.js';
+import { resetEnvCache } from '../src/lib/env.js';
 
 const FORBIDDEN_KEYS = new Set([
   'password',
@@ -62,6 +63,8 @@ describe('Admin Customer Directory API (read-only)', () => {
 
     const admin = await signUp(adminEmail, 'Admin User');
     await prisma.user.update({ where: { id: admin.userId }, data: { role: 'ADMIN', emailVerified: true } });
+    process.env.ADMIN_OWNER_EMAIL = adminEmail;
+    resetEnvCache();
     adminCookie = admin.cookie;
 
     const c1 = await signUp(customerEmail, 'Arya Mehta');
@@ -100,6 +103,8 @@ describe('Admin Customer Directory API (read-only)', () => {
   });
 
   afterAll(async () => {
+    delete process.env.ADMIN_OWNER_EMAIL;
+    resetEnvCache();
     await prisma.order.deleteMany({ where: { userId: { in: [customerId, otherCustomerId] } } });
     await prisma.user.deleteMany({ where: { email: { in: [adminEmail, customerEmail, otherEmail] } } });
     await app.close();

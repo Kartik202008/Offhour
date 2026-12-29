@@ -37,7 +37,7 @@ describe('admin overview helpers & guards', () => {
       classifyAdminAccess({
         isLoading: false,
         isAuthenticated: true,
-        user: { role: 'CUSTOMER' },
+        user: { role: 'CUSTOMER', emailVerified: true, isAdminAuthorized: false },
       }),
       'forbidden'
     );
@@ -45,7 +45,15 @@ describe('admin overview helpers & guards', () => {
       classifyAdminAccess({
         isLoading: false,
         isAuthenticated: true,
-        user: { role: 'ADMIN' },
+        user: { role: 'ADMIN', emailVerified: true, isAdminAuthorized: false },
+      }),
+      'forbidden'
+    );
+    assert.equal(
+      classifyAdminAccess({
+        isLoading: false,
+        isAuthenticated: true,
+        user: { role: 'ADMIN', emailVerified: true, isAdminAuthorized: true },
       }),
       'authorized'
     );

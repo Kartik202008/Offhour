@@ -4,6 +4,8 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { Minus, Plus, ShoppingBag, Trash2 } from 'lucide-react';
 import { formatMoney } from '@/lib/format';
+import { buildBagInquiryMessage } from '@/lib/whatsapp';
+import { WhatsAppActionLink } from '@/components/ConciergeButton/WhatsAppActionLink';
 import { useAuth } from '@/components/AuthProvider/AuthProvider';
 import { useCart } from '@/components/CartProvider/CartProvider';
 import styles from './CartView.module.css';
@@ -211,6 +213,13 @@ export function CartView() {
                 Prices and stock are verified authoritatively by the server at checkout. Inventory is
                 reserved for 15 minutes once your order is created.
               </p>
+              <div style={{ marginTop: 12 }}>
+                <WhatsAppActionLink
+                  label="Need help? Chat on WhatsApp"
+                  message={buildBagInquiryMessage(items.reduce((sum, i) => sum + i.quantity, 0))}
+                  className={styles.continueLink}
+                />
+              </div>
             </aside>
           </div>
         )}

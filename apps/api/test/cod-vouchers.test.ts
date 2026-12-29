@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { buildApp } from '../src/index.js';
+import { resetEnvCache } from '../src/lib/env.js';
 import { prisma, cleanupTestDb } from './setup.js';
 
 function cookieHeader(headers: Record<string, string | string[] | number | undefined>): string {
@@ -23,7 +24,9 @@ async function signUp(
   expect(res.statusCode).toBe(200);
   const userId = res.json().user.id as string;
   if (makeAdmin) {
-    await prisma.user.update({ where: { id: userId }, data: { role: 'ADMIN' } });
+    await prisma.user.update({ where: { id: userId }, data: { role: 'ADMIN', emailVerified: true } });
+    process.env.ADMIN_OWNER_EMAIL = email;
+    resetEnvCache();
   }
   return { cookie: cookieHeader(res.headers), userId };
 }

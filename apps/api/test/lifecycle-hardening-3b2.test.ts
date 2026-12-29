@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { buildApp } from '../src/index.js';
+import { resetEnvCache } from '../src/lib/env.js';
 import { expireReservations } from '../src/routes/orders.js';
 import { FakeRazorpayClient } from './helpers/fake-razorpay.js';
 import { prisma, cleanupTestDb } from './setup.js';
@@ -32,7 +33,9 @@ async function signUp(
   expect(res.statusCode).toBe(200);
   const userId = res.json().user.id as string;
   if (makeAdmin) {
-    await prisma.user.update({ where: { id: userId }, data: { role: 'ADMIN' } });
+    await prisma.user.update({ where: { id: userId }, data: { role: 'ADMIN', emailVerified: true } });
+    process.env.ADMIN_OWNER_EMAIL = email;
+    resetEnvCache();
   }
   return {
     cookie: buildCookieHeader(extractSetCookies(res.headers)),

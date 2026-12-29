@@ -183,6 +183,49 @@ export async function getProducts(
   );
 }
 
+export interface ProductSearchResultItem {
+  id: string;
+  slug: string;
+  name: string;
+  price: number;
+  mrpPrice: number | null;
+  currency: string;
+  category: { slug: string; name: string };
+  primaryImage: { url: string; alt: string | null } | null;
+}
+
+export interface ProductSearchResponse {
+  query: string;
+  items: ProductSearchResultItem[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+}
+
+export async function searchProducts(
+  params: {
+    q: string;
+    categorySlug?: string;
+    sort?: 'price' | 'name' | 'createdAt';
+    order?: 'asc' | 'desc';
+    page?: number;
+    pageSize?: number;
+  },
+  signal?: AbortSignal
+): Promise<ProductSearchResponse> {
+  const qs = new URLSearchParams();
+  qs.set('q', params.q.replace(/\s+/g, ' ').trim());
+  if (params.categorySlug) qs.set('categorySlug', params.categorySlug);
+  if (params.sort) qs.set('sort', params.sort);
+  if (params.order) qs.set('order', params.order);
+  if (params.page !== undefined) qs.set('page', String(params.page));
+  if (params.pageSize !== undefined) qs.set('pageSize', String(params.pageSize));
+  return fetchJson<ProductSearchResponse>(`/api/v1/products/search?${qs.toString()}`, {
+    signal,
+  });
+}
+
 export async function getProductBySlug(slug: string): Promise<ProductDetail | null> {
   try {
     const data = await fetchJson<ProductResponse>(`/api/v1/products/${encodeURIComponent(slug)}`);

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { buildApp } from '../src/index.js';
+import { resetEnvCache } from '../src/lib/env.js';
 import { prisma, cleanupTestDb } from './setup.js';
 
 function cookieHeaderFrom(headers: Record<string, string | string[] | number | undefined>): string {
@@ -79,12 +80,16 @@ describe('RBAC & Admin Overview (Subtask 4)', () => {
     const adminId = adminRes.json().user.id as string;
     await prisma.user.update({
       where: { id: adminId },
-      data: { role: 'ADMIN' },
+      data: { role: 'ADMIN', emailVerified: true },
     });
+    process.env.ADMIN_OWNER_EMAIL = 'admin-rbac@offhour.test';
+    resetEnvCache();
     adminCookie = cookieHeaderFrom(adminRes.headers);
   });
 
   afterAll(async () => {
+    delete process.env.ADMIN_OWNER_EMAIL;
+    resetEnvCache();
     if (app) await app.close();
     await cleanupTestDb();
     await prisma.$disconnect();
