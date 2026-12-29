@@ -34,7 +34,7 @@ export function GarmentRailLoader({
         loading={false}
         errorMessage={
           errorMessage ??
-          'Catalog items are currently unavailable. Ensure the local API is running on localhost:4000.'
+          'Our catalog is temporarily unavailable. Please refresh in a moment.'
         }
       />
     );

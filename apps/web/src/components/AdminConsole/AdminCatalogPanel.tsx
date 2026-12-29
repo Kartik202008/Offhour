@@ -21,6 +21,7 @@ import {
   type InventoryAdjustmentItem,
 } from '@/lib/api';
 import { computeDiscountPercent, formatMoney } from '@/lib/format';
+import { AdminProductImagesSection } from './AdminProductImagesSection';
 import styles from './AdminConsole.module.css';
 
 function rupeesToPaise(val: string): number | null {
@@ -594,6 +595,14 @@ export function AdminCatalogPanel() {
                 Calculated customer discount: <strong>{editDiscountPreview}% OFF</strong>
               </p>
             )}
+
+            <AdminProductImagesSection
+              productId={selected.id}
+              images={selected.images ?? []}
+              onRefresh={() => openProduct(selected.id, false)}
+              onSuccess={notifyOk}
+              onError={notifyErr}
+            />
 
             <p className={styles.label} style={{ marginTop: 18, marginBottom: 8 }}>
               Add Variant

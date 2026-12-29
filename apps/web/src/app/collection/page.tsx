@@ -71,7 +71,7 @@ export default async function CollectionPage({ searchParams }: CollectionPagePro
     errorMessage =
       err instanceof Error
         ? err.message
-        : 'Unable to reach catalog service on localhost:4000.';
+        : 'Our catalog is temporarily unavailable. Please try again in a moment.';
   }
 
   return (

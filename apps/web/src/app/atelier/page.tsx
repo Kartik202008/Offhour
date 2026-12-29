@@ -69,9 +69,9 @@ export default function AtelierPage() {
           </div>
           <div className={styles.noteRight}>
             <p className={styles.noteBody}>
-              Phase 1 presents the complete Edition 01 catalog on an interactive 3D
-              garment rail wired to our live local API. Customer accounts, saved bags,
-              and verified INR checkout through Razorpay follow in Phases 2 and 3.
+              Explore the complete Edition 01 archive on our interactive 3D garment
+              rail, with member accounts, saved bags, wishlists, and secure INR
+              checkout available directly from the storefront.
             </p>
             <div className={styles.noteActions}>
               <Link href="/" className={styles.primaryCta}>

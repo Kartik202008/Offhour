@@ -2,6 +2,9 @@ import type {
   AddWishlistItemInput,
   AddressResponse,
   AddressesResponse,
+  AdminCustomerDetailResponse,
+  AdminCustomerQuery,
+  AdminCustomersListResponse,
   AdminOverviewResponse,
   Category,
   CreateAddressInput,
@@ -129,7 +132,7 @@ async function fetchJson<T>(path: string, init: RequestInit = {}): Promise<T> {
       status: 0,
       code: 'NETWORK_ERROR',
       message:
-        err instanceof Error ? err.message : 'Network request failed. Check local API server.',
+        err instanceof Error ? err.message : 'Network request failed. Please try again.',
     });
   }
 
@@ -257,7 +260,7 @@ export async function getHydratedCatalog(
       errorMessage:
         err instanceof Error
           ? err.message
-          : 'Unable to reach catalog service on localhost:4000.',
+          : 'Our catalog is temporarily unavailable. Please try again in a moment.',
     };
   }
 }
@@ -717,6 +720,16 @@ export interface AdminProductListItem {
   updatedAt: string;
 }
 
+export interface AdminProductImageItem {
+  id: string;
+  url: string;
+  alt: string | null;
+  position: number;
+  productId: string | null;
+  variantId: string | null;
+  createdAt: string;
+}
+
 export interface AdminProductDetailItem {
   id: string;
   slug: string;
@@ -729,6 +742,7 @@ export interface AdminProductDetailItem {
   isActive: boolean;
   category: { id: string; slug: string; name: string };
   variants: AdminVariantItem[];
+  images?: AdminProductImageItem[];
   createdAt: string;
   updatedAt: string;
 }
@@ -876,6 +890,50 @@ export async function deactivateAdminProduct(id: string): Promise<void> {
   await fetchJson(`/api/v1/admin/products/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
+export async function addAdminProductImage(
+  productId: string,
+  input: { url: string; alt?: string | null }
+): Promise<{ image: AdminProductImageItem }> {
+  return fetchJson(`/api/v1/admin/products/${encodeURIComponent(productId)}/images`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function updateAdminProductImage(
+  productId: string,
+  imageId: string,
+  input: Partial<{ url: string; alt: string | null }>
+): Promise<{ image: AdminProductImageItem }> {
+  return fetchJson(
+    `/api/v1/admin/products/${encodeURIComponent(productId)}/images/${encodeURIComponent(imageId)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    }
+  );
+}
+
+export async function reorderAdminProductImages(
+  productId: string,
+  imageIds: string[]
+): Promise<{ images: AdminProductImageItem[] }> {
+  return fetchJson(`/api/v1/admin/products/${encodeURIComponent(productId)}/images/reorder`, {
+    method: 'POST',
+    body: JSON.stringify({ imageIds }),
+  });
+}
+
+export async function deleteAdminProductImage(
+  productId: string,
+  imageId: string
+): Promise<{ deleted: boolean; images: AdminProductImageItem[] }> {
+  return fetchJson(
+    `/api/v1/admin/products/${encodeURIComponent(productId)}/images/${encodeURIComponent(imageId)}`,
+    { method: 'DELETE' }
+  );
+}
+
 export async function createAdminVariant(
   productId: string,
   input: {
@@ -994,6 +1052,24 @@ export async function resolveAdminReconciliation(
     method: 'PATCH',
     body: JSON.stringify({ resolution }),
   });
+}
+
+export async function getAdminCustomers(
+  query: Partial<AdminCustomerQuery> = {}
+): Promise<AdminCustomersListResponse> {
+  const params = new URLSearchParams();
+  if (query.page !== undefined) params.set('page', String(query.page));
+  if (query.pageSize !== undefined) params.set('pageSize', String(query.pageSize));
+  if (query.search && query.search.trim()) params.set('search', query.search.trim());
+  if (query.verified) params.set('verified', query.verified);
+  const qs = params.toString();
+  return fetchJson<AdminCustomersListResponse>(`/api/v1/admin/customers${qs ? `?${qs}` : ''}`);
+}
+
+export async function getAdminCustomerById(id: string): Promise<AdminCustomerDetailResponse> {
+  return fetchJson<AdminCustomerDetailResponse>(
+    `/api/v1/admin/customers/${encodeURIComponent(id)}`
+  );
 }
 
 /* ---------- Reviews, Newsletter & Contact ---------- */

@@ -93,3 +93,9 @@ export function validateRegisterForm(
 
   return Object.keys(errors).length > 0 ? errors : null;
 }
+
+export function isGoogleAuthAvailable(
+  status: { googleEnabled?: unknown } | null | undefined
+): boolean {
+  return status?.googleEnabled === true;
+}

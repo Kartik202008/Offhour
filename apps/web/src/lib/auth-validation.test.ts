@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 import {
+  isGoogleAuthAvailable,
   sanitizeRedirectPath,
   validateLoginForm,
   validateRegisterForm,
@@ -81,5 +82,29 @@ describe('auth validation & safe redirect helpers', () => {
       assert.equal(src.includes('sessionStorage'), false, `${file} must not touch sessionStorage`);
       assert.equal(src.includes("role: 'ADMIN'"), false, `${file} must not send ADMIN role`);
     }
+  });
+
+  it('enables Google auth UI strictly when googleEnabled === true', () => {
+    assert.equal(isGoogleAuthAvailable({ googleEnabled: true }), true);
+    assert.equal(isGoogleAuthAvailable({ googleEnabled: false }), false);
+    assert.equal(isGoogleAuthAvailable({ googleEnabled: 'true' }), false);
+    assert.equal(isGoogleAuthAvailable({}), false);
+    assert.equal(isGoogleAuthAvailable(null), false);
+    assert.equal(isGoogleAuthAvailable(undefined), false);
+  });
+
+  it('gates GoogleAuthButton and divider on googleEnabled in LoginForm and RegisterForm', () => {
+    const loginSrc = fs.readFileSync(
+      path.join(__dirname, '../components/AuthForm/LoginForm.tsx'),
+      'utf8'
+    );
+    const registerSrc = fs.readFileSync(
+      path.join(__dirname, '../components/AuthForm/RegisterForm.tsx'),
+      'utf8'
+    );
+    assert.ok(loginSrc.includes('useGoogleAuthEnabled()'));
+    assert.ok(loginSrc.includes('{googleEnabled && ('));
+    assert.ok(registerSrc.includes('useGoogleAuthEnabled()'));
+    assert.ok(registerSrc.includes('{!successEmail && googleEnabled && ('));
   });
 });

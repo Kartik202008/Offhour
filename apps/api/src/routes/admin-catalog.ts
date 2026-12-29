@@ -5,6 +5,9 @@ import {
   AdminCategoryCreateSchema,
   AdminCategoryUpdateSchema,
   AdminProductCreateSchema,
+  AdminProductImageCreateSchema,
+  AdminProductImageReorderSchema,
+  AdminProductImageUpdateSchema,
   AdminProductQuerySchema,
   AdminProductUpdateSchema,
   AdminStockAdjustmentInputSchema,
@@ -19,7 +22,31 @@ import { requireRole } from '../lib/guards.js';
 
 const UuidParamSchema = z.object({ id: z.string().uuid() });
 const ProductIdParamSchema = z.object({ productId: z.string().uuid() });
+const ProductImageParamSchema = z.object({
+  productId: z.string().uuid(),
+  imageId: z.string().uuid(),
+});
 const VariantIdParamSchema = z.object({ variantId: z.string().uuid() });
+
+function serializeProductImage(img: {
+  id: string;
+  url: string;
+  alt: string | null;
+  position: number;
+  productId: string | null;
+  variantId: string | null;
+  createdAt: Date;
+}) {
+  return {
+    id: img.id,
+    url: img.url,
+    alt: img.alt,
+    position: img.position,
+    productId: img.productId,
+    variantId: img.variantId,
+    createdAt: img.createdAt.toISOString(),
+  };
+}
 
 const AdjustmentListQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -964,6 +991,262 @@ export const adminCatalogRoutes: FastifyPluginAsync = async (fastify) => {
         total,
         totalPages: Math.ceil(total / query.pageSize),
       });
+    }
+  );
+
+  /* ---------- Product Images (ADMIN only, safe URLs, primary-image invariants) ---------- */
+
+  fastify.post(
+    '/products/:productId/images',
+    {
+      preHandler: [requireRole('ADMIN')],
+      schema: {
+        response: {
+          400: jsonSchema(ErrorResponseSchema),
+          401: jsonSchema(ErrorResponseSchema),
+          403: jsonSchema(ErrorResponseSchema),
+          404: jsonSchema(ErrorResponseSchema),
+          409: jsonSchema(ErrorResponseSchema),
+        },
+      },
+    },
+    async (request, reply) => {
+      let productId: string;
+      let input;
+      try {
+        productId = ProductIdParamSchema.parse(request.params).productId;
+        input = AdminProductImageCreateSchema.parse(request.body);
+      } catch (e) {
+        if (e instanceof ZodError) return sendValidationError(reply, request.id, e);
+        throw e;
+      }
+
+      const product = await db.product.findUnique({ where: { id: productId }, select: { id: true } });
+      if (!product) {
+        return reply.status(404).send({
+          error: { code: ErrorCode.NOT_FOUND, message: 'Product not found' },
+          requestId: request.id,
+        });
+      }
+
+      const duplicate = await db.productImage.findFirst({
+        where: { productId, variantId: null, url: input.url },
+        select: { id: true },
+      });
+      if (duplicate) {
+        return reply.status(409).send({
+          error: { code: ErrorCode.CONFLICT, message: 'This image URL is already attached to the product' },
+          requestId: request.id,
+        });
+      }
+
+      const agg = await db.productImage.aggregate({
+        where: { productId, variantId: null },
+        _max: { position: true },
+      });
+      const nextPosition = (agg._max.position ?? -1) + 1;
+
+      const created = await db.productImage.create({
+        data: {
+          productId,
+          url: input.url,
+          alt: input.alt ?? null,
+          position: nextPosition,
+        },
+      });
+
+      return reply.status(201).send({ image: serializeProductImage(created) });
+    }
+  );
+
+  fastify.patch(
+    '/products/:productId/images/:imageId',
+    {
+      preHandler: [requireRole('ADMIN')],
+      schema: {
+        response: {
+          400: jsonSchema(ErrorResponseSchema),
+          401: jsonSchema(ErrorResponseSchema),
+          403: jsonSchema(ErrorResponseSchema),
+          404: jsonSchema(ErrorResponseSchema),
+          409: jsonSchema(ErrorResponseSchema),
+        },
+      },
+    },
+    async (request, reply) => {
+      let productId: string;
+      let imageId: string;
+      let input;
+      try {
+        const params = ProductImageParamSchema.parse(request.params);
+        productId = params.productId;
+        imageId = params.imageId;
+        input = AdminProductImageUpdateSchema.parse(request.body);
+      } catch (e) {
+        if (e instanceof ZodError) return sendValidationError(reply, request.id, e);
+        throw e;
+      }
+
+      const existing = await db.productImage.findFirst({
+        where: { id: imageId, productId, variantId: null },
+        select: { id: true, url: true },
+      });
+      if (!existing) {
+        return reply.status(404).send({
+          error: { code: ErrorCode.NOT_FOUND, message: 'Product image not found' },
+          requestId: request.id,
+        });
+      }
+
+      if (input.url !== undefined && input.url !== existing.url) {
+        const duplicate = await db.productImage.findFirst({
+          where: { productId, variantId: null, url: input.url, id: { not: imageId } },
+          select: { id: true },
+        });
+        if (duplicate) {
+          return reply.status(409).send({
+            error: { code: ErrorCode.CONFLICT, message: 'Another image on this product already uses this URL' },
+            requestId: request.id,
+          });
+        }
+      }
+
+      const updated = await db.productImage.update({
+        where: { id: imageId },
+        data: {
+          ...(input.url !== undefined ? { url: input.url } : {}),
+          ...(input.alt !== undefined ? { alt: input.alt } : {}),
+        },
+      });
+
+      return reply.send({ image: serializeProductImage(updated) });
+    }
+  );
+
+  fastify.post(
+    '/products/:productId/images/reorder',
+    {
+      preHandler: [requireRole('ADMIN')],
+      schema: {
+        response: {
+          400: jsonSchema(ErrorResponseSchema),
+          401: jsonSchema(ErrorResponseSchema),
+          403: jsonSchema(ErrorResponseSchema),
+          404: jsonSchema(ErrorResponseSchema),
+        },
+      },
+    },
+    async (request, reply) => {
+      let productId: string;
+      let imageIds: string[];
+      try {
+        productId = ProductIdParamSchema.parse(request.params).productId;
+        imageIds = AdminProductImageReorderSchema.parse(request.body).imageIds;
+      } catch (e) {
+        if (e instanceof ZodError) return sendValidationError(reply, request.id, e);
+        throw e;
+      }
+
+      const existing = await db.productImage.findMany({
+        where: { productId, variantId: null },
+        select: { id: true },
+      });
+      if (existing.length === 0) {
+        const product = await db.product.findUnique({ where: { id: productId }, select: { id: true } });
+        return reply.status(product ? 400 : 404).send({
+          error: {
+            code: product ? ErrorCode.VALIDATION_ERROR : ErrorCode.NOT_FOUND,
+            message: product ? 'Product has no images to reorder' : 'Product not found',
+          },
+          requestId: request.id,
+        });
+      }
+
+      const existingSet = new Set(existing.map((i) => i.id));
+      if (existing.length !== imageIds.length || imageIds.some((id) => !existingSet.has(id))) {
+        return reply.status(400).send({
+          error: {
+            code: ErrorCode.VALIDATION_ERROR,
+            message: 'imageIds must match the exact set of images attached to this product',
+          },
+          requestId: request.id,
+        });
+      }
+
+      const images = await db.$transaction(async (tx) => {
+        for (let idx = 0; idx < imageIds.length; idx++) {
+          await tx.productImage.update({
+            where: { id: imageIds[idx]! },
+            data: { position: idx },
+          });
+        }
+        return tx.productImage.findMany({
+          where: { productId, variantId: null },
+          orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
+        });
+      });
+
+      return reply.send({ images: images.map(serializeProductImage) });
+    }
+  );
+
+  fastify.delete(
+    '/products/:productId/images/:imageId',
+    {
+      preHandler: [requireRole('ADMIN')],
+      schema: {
+        response: {
+          400: jsonSchema(ErrorResponseSchema),
+          401: jsonSchema(ErrorResponseSchema),
+          403: jsonSchema(ErrorResponseSchema),
+          404: jsonSchema(ErrorResponseSchema),
+        },
+      },
+    },
+    async (request, reply) => {
+      let productId: string;
+      let imageId: string;
+      try {
+        const params = ProductImageParamSchema.parse(request.params);
+        productId = params.productId;
+        imageId = params.imageId;
+      } catch (e) {
+        if (e instanceof ZodError) return sendValidationError(reply, request.id, e);
+        throw e;
+      }
+
+      const existing = await db.productImage.findFirst({
+        where: { id: imageId, productId, variantId: null },
+        select: { id: true },
+      });
+      if (!existing) {
+        return reply.status(404).send({
+          error: { code: ErrorCode.NOT_FOUND, message: 'Product image not found' },
+          requestId: request.id,
+        });
+      }
+
+      const remaining = await db.$transaction(async (tx) => {
+        await tx.productImage.delete({ where: { id: imageId } });
+        const rest = await tx.productImage.findMany({
+          where: { productId, variantId: null },
+          orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
+        });
+        for (let idx = 0; idx < rest.length; idx++) {
+          if (rest[idx]!.position !== idx) {
+            await tx.productImage.update({
+              where: { id: rest[idx]!.id },
+              data: { position: idx },
+            });
+          }
+        }
+        return tx.productImage.findMany({
+          where: { productId, variantId: null },
+          orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
+        });
+      });
+
+      return reply.send({ deleted: true, images: remaining.map(serializeProductImage) });
     }
   );
 };

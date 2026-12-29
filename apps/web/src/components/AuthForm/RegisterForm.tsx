@@ -13,7 +13,7 @@ import {
 } from '@/lib/auth-validation';
 import { ATELIER_SPACE_IMAGE } from '@/lib/imagery';
 import { useAuth } from '@/components/AuthProvider/AuthProvider';
-import { GoogleAuthButton } from './GoogleAuthButton';
+import { GoogleAuthButton, useGoogleAuthEnabled } from './GoogleAuthButton';
 import styles from './AuthForm.module.css';
 
 export function RegisterForm() {
@@ -32,6 +32,7 @@ export function RegisterForm() {
   const [formError, setFormError] = useState<string | null>(null);
   const [successEmail, setSuccessEmail] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const googleEnabled = useGoogleAuthEnabled();
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -232,7 +233,7 @@ export function RegisterForm() {
             </form>
           )}
 
-          {!successEmail && (
+          {!successEmail && googleEnabled && (
             <>
               <div className={styles.divider} role="presentation">
                 <span>or</span>

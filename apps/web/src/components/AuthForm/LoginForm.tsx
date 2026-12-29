@@ -13,7 +13,7 @@ import {
 } from '@/lib/auth-validation';
 import { ATELIER_SPACE_IMAGE } from '@/lib/imagery';
 import { useAuth } from '@/components/AuthProvider/AuthProvider';
-import { GoogleAuthButton } from './GoogleAuthButton';
+import { GoogleAuthButton, useGoogleAuthEnabled } from './GoogleAuthButton';
 import styles from './AuthForm.module.css';
 
 export function LoginForm() {
@@ -37,6 +37,7 @@ export function LoginForm() {
       : null
   );
   const [submitting, setSubmitting] = useState(false);
+  const googleEnabled = useGoogleAuthEnabled();
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -197,14 +198,18 @@ export function LoginForm() {
             </button>
           </form>
 
-          <div className={styles.divider} role="presentation">
-            <span>or</span>
-          </div>
+          {googleEnabled && (
+            <>
+              <div className={styles.divider} role="presentation">
+                <span>or</span>
+              </div>
 
-          <GoogleAuthButton
-            callbackURL={redirectTarget}
-            onError={(msg) => setFormError(msg)}
-          />
+              <GoogleAuthButton
+                callbackURL={redirectTarget}
+                onError={(msg) => setFormError(msg)}
+              />
+            </>
+          )}
 
           <p className={styles.securityNote}>
             Sessions are secured via HttpOnly cookies. No authentication tokens are stored in

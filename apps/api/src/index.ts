@@ -22,6 +22,7 @@ import { webhookRoutes } from './routes/webhooks.js';
 import { adminRefundRoutes } from './routes/refunds.js';
 import { adminOrderRoutes } from './routes/admin-orders.js';
 import { adminCatalogRoutes } from './routes/admin-catalog.js';
+import { adminCustomerRoutes } from './routes/admin-customers.js';
 import { voucherRoutes } from './routes/vouchers.js';
 import { engagementRoutes } from './routes/engagement.js';
 import { internalJobRoutes, type InternalJobRoutesOptions } from './routes/internal-jobs.js';
@@ -183,6 +184,7 @@ export function buildApp(options: BuildAppOptions = {}): FastifyInstance {
   void app.register(adminRoutes, { prefix: '/api/v1/admin' });
   void app.register(adminOrderRoutes, { prefix: '/api/v1/admin' });
   void app.register(adminCatalogRoutes, { prefix: '/api/v1/admin' });
+  void app.register(adminCustomerRoutes, { prefix: '/api/v1/admin' });
   void app.register(adminRefundRoutes, {
     prefix: '/api/v1/admin',
     razorpayClient: options.razorpayClient,

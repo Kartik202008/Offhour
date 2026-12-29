@@ -90,7 +90,7 @@ export default async function HomePage() {
             <div className={styles.emptyNotice}>
               <p className={styles.emptyCopy}>
                 {errorMessage ??
-                  'Live catalog data is currently unreachable at http://localhost:4000.'}
+                  'Our catalog is temporarily unavailable. Please refresh in a moment.'}
               </p>
             </div>
           )}

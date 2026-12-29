@@ -19,9 +19,11 @@ export function AdminOrdersPanel() {
   const [statusFilter, setStatusFilter] = useState('');
   const [selected, setSelected] = useState<AdminOrderDetailResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [busyAction, setBusyAction] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
   const detailRef = useRef<HTMLElement>(null);
+  const actionInFlightRef = useRef(false);
 
   const [carrier, setCarrier] = useState('BlueDart');
   const [trackingNumber, setTrackingNumber] = useState('');
@@ -65,11 +67,13 @@ export function AdminOrdersPanel() {
   };
 
   const handleFulfill = async (markDelivered = false) => {
-    if (!selected) return;
+    if (!selected || actionInFlightRef.current) return;
     if (!carrier.trim() || !trackingNumber.trim()) {
       setError('Carrier and Tracking Number are required.');
       return;
     }
+    actionInFlightRef.current = true;
+    setBusyAction(markDelivered ? 'deliver' : 'fulfill');
     setError(null);
     setOk(null);
     try {
@@ -84,16 +88,21 @@ export function AdminOrdersPanel() {
       await loadList();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to fulfill order.');
+    } finally {
+      actionInFlightRef.current = false;
+      setBusyAction(null);
     }
   };
 
   const handleRefund = async () => {
-    if (!selected) return;
+    if (!selected || actionInFlightRef.current) return;
     const amt = Number(refundAmount);
     if (!Number.isInteger(amt) || amt <= 0) {
       setError('Refund amount must be a positive integer in paise.');
       return;
     }
+    actionInFlightRef.current = true;
+    setBusyAction('refund');
     setError(null);
     setOk(null);
     try {
@@ -107,11 +116,16 @@ export function AdminOrdersPanel() {
       await loadList();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to issue refund.');
+    } finally {
+      actionInFlightRef.current = false;
+      setBusyAction(null);
     }
   };
 
   const handleRestock = async (refundId: string) => {
-    if (!selected) return;
+    if (!selected || actionInFlightRef.current) return;
+    actionInFlightRef.current = true;
+    setBusyAction(`restock:${refundId}`);
     setError(null);
     setOk(null);
     try {
@@ -120,6 +134,9 @@ export function AdminOrdersPanel() {
       await openDetail(selected.order.id);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to restock refund.');
+    } finally {
+      actionInFlightRef.current = false;
+      setBusyAction(null);
     }
   };
 
@@ -268,17 +285,23 @@ export function AdminOrdersPanel() {
                   <button
                     type="button"
                     className={styles.btnPrimary}
+                    disabled={busyAction !== null}
                     onClick={() => void handleFulfill(false)}
                   >
-                    {selected.order.status === 'FULFILLED' ? 'Update Tracking' : 'Mark Shipped'}
+                    {busyAction === 'fulfill'
+                      ? 'Saving…'
+                      : selected.order.status === 'FULFILLED'
+                        ? 'Update Tracking'
+                        : 'Mark Shipped'}
                   </button>
                   {selected.order.status === 'FULFILLED' && !selected.order.deliveredAt && (
                     <button
                       type="button"
                       className={styles.btn}
+                      disabled={busyAction !== null}
                       onClick={() => void handleFulfill(true)}
                     >
-                      Mark Delivered
+                      {busyAction === 'deliver' ? 'Saving…' : 'Mark Delivered'}
                     </button>
                   )}
                 </div>
@@ -306,8 +329,13 @@ export function AdminOrdersPanel() {
                     placeholder="Customer return"
                   />
                 </div>
-                <button type="button" className={styles.btn} onClick={() => void handleRefund()}>
-                  Issue Refund
+                <button
+                  type="button"
+                  className={styles.btn}
+                  disabled={busyAction !== null}
+                  onClick={() => void handleRefund()}
+                >
+                  {busyAction === 'refund' ? 'Submitting…' : 'Issue Refund'}
                 </button>
               </div>
               {selected.payments.flatMap((p) => p.refunds).length > 0 && (
@@ -336,9 +364,10 @@ export function AdminOrdersPanel() {
                                 <button
                                   type="button"
                                   className={styles.btn}
+                                  disabled={busyAction !== null}
                                   onClick={() => void handleRestock(r.id)}
                                 >
-                                  Restock
+                                  {busyAction === `restock:${r.id}` ? 'Restocking…' : 'Restock'}
                                 </button>
                               )}
                             </td>

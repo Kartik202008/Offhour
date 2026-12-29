@@ -123,3 +123,65 @@ export const AdminRestockRefundInputSchema = z.object({
   note: z.string().trim().max(500).optional(),
 });
 export type AdminRestockRefundInput = z.infer<typeof AdminRestockRefundInputSchema>;
+
+/**
+ * Validates that a product image URL uses either:
+ * - a safe relative site path starting with `/` (no `//`, `\`, control chars, or `..` traversal), or
+ * - an `https://` URL with no embedded credentials.
+ */
+export function isSafeImageUrl(raw: string): boolean {
+  const url = raw.trim();
+  if (!url || url.length > 2048) return false;
+  // eslint-disable-next-line no-control-regex
+  if (/[\x00-\x1f\x7f\s\\]/.test(url)) return false;
+
+  if (url.startsWith('/')) {
+    if (url.startsWith('//')) return false;
+    const pathPart = url.split(/[?#]/)[0] ?? '';
+    if (pathPart.split('/').includes('..')) return false;
+    return true;
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+
+  if (parsed.protocol !== 'https:') return false;
+  if (!parsed.hostname) return false;
+  if (parsed.username || parsed.password) return false;
+  return true;
+}
+
+export const SafeImageUrlSchema = z
+  .string()
+  .trim()
+  .min(1, 'Image URL is required')
+  .max(2048, 'Image URL must be 2048 characters or fewer')
+  .refine(isSafeImageUrl, 'Image URL must be a valid https:// URL or a safe relative path starting with /');
+
+export const AdminProductImageCreateSchema = z.object({
+  url: SafeImageUrlSchema,
+  alt: z.string().trim().max(240).nullable().optional(),
+});
+export type AdminProductImageCreate = z.infer<typeof AdminProductImageCreateSchema>;
+
+export const AdminProductImageUpdateSchema = z
+  .object({
+    url: SafeImageUrlSchema.optional(),
+    alt: z.string().trim().max(240).nullable().optional(),
+  })
+  .refine((d) => d.url !== undefined || d.alt !== undefined, {
+    message: 'At least one field (url or alt) must be provided',
+  });
+export type AdminProductImageUpdate = z.infer<typeof AdminProductImageUpdateSchema>;
+
+export const AdminProductImageReorderSchema = z.object({
+  imageIds: z
+    .array(z.string().uuid())
+    .min(1, 'At least one image ID is required')
+    .refine((ids) => new Set(ids).size === ids.length, 'Duplicate image IDs are not allowed'),
+});
+export type AdminProductImageReorder = z.infer<typeof AdminProductImageReorderSchema>;

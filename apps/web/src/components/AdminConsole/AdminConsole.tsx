@@ -5,10 +5,11 @@ import { useAuth } from '@/components/AuthProvider/AuthProvider';
 import { AdminOverviewView } from '@/components/AdminOverviewView/AdminOverviewView';
 import { AdminOrdersPanel } from '@/components/AdminConsole/AdminOrdersPanel';
 import { AdminCatalogPanel } from '@/components/AdminConsole/AdminCatalogPanel';
+import { AdminCustomersPanel } from '@/components/AdminConsole/AdminCustomersPanel';
 import { AdminReconciliationsPanel } from '@/components/AdminConsole/AdminReconciliationsPanel';
 import styles from './AdminConsole.module.css';
 
-type AdminTab = 'overview' | 'orders' | 'catalog' | 'reconciliations';
+type AdminTab = 'overview' | 'orders' | 'catalog' | 'customers' | 'reconciliations';
 
 export function AdminConsole() {
   const { user, isAuthenticated } = useAuth();
@@ -29,6 +30,7 @@ export function AdminConsole() {
                 ['overview', 'Overview'],
                 ['orders', 'Orders & Fulfillment'],
                 ['catalog', 'Catalog & Inventory'],
+                ['customers', 'Customers'],
                 ['reconciliations', 'Reconciliations'],
               ] as const
             ).map(([key, label]) => (
@@ -54,6 +56,7 @@ export function AdminConsole() {
       )}
       {tab === 'orders' && <AdminOrdersPanel />}
       {tab === 'catalog' && <AdminCatalogPanel />}
+      {tab === 'customers' && <AdminCustomersPanel />}
       {tab === 'reconciliations' && <AdminReconciliationsPanel />}
     </div>
   );

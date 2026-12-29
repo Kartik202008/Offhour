@@ -1,8 +1,33 @@
 'use client';
 
-import { useState } from 'react';
-import { ApiError, signInWithGoogle } from '@/lib/api';
+import { useEffect, useState } from 'react';
+import { ApiError, getAuthProviders, signInWithGoogle } from '@/lib/api';
+import { isGoogleAuthAvailable } from '@/lib/auth-validation';
 import styles from './AuthForm.module.css';
+
+export function useGoogleAuthEnabled(): boolean {
+  const [googleEnabled, setGoogleEnabled] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    getAuthProviders()
+      .then((status) => {
+        if (active) {
+          setGoogleEnabled(isGoogleAuthAvailable(status));
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setGoogleEnabled(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  return googleEnabled;
+}
 
 export function GoogleAuthButton({
   callbackURL = '/',
